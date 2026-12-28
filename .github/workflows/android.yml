@@ -20,6 +20,16 @@ jobs:
           gradle-version: '8.9'
       - name: Assemble debug APK
         run: gradle assembleDebug
+      - name: Verify APK has no network permissions
+        run: |
+          SDK_DIR="${ANDROID_HOME:-$ANDROID_SDK_ROOT}"
+          AAPT="$(find "$SDK_DIR/build-tools" -type f -name aapt | sort -V | tail -n1)"
+          PERMISSIONS="$("$AAPT" dump permissions app/build/outputs/apk/debug/app-debug.apk)"
+          if printf '%s\n' "$PERMISSIONS" | grep -Eq 'android.permission.(INTERNET|ACCESS_NETWORK_STATE)'; then
+            echo "Unexpected network permission in packaged APK:"
+            printf '%s\n' "$PERMISSIONS"
+            exit 1
+          fi
       - name: Upload APK
         uses: actions/upload-artifact@v4
         with:
