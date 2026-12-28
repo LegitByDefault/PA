@@ -534,7 +534,7 @@ private fun InAppVideoPlayer(item: MediaItem) {
         factory = { viewContext ->
             PlayerView(viewContext).apply {
                 useController = true
-                player = mediaPlayer
+                this.player = mediaPlayer
             }
         },
         update = { view -> view.player = mediaPlayer },
