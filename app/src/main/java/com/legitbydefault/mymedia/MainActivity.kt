@@ -529,14 +529,15 @@ private fun InAppVideoPlayer(item: MediaItem) {
             player.release()
         }
     }
+    val mediaPlayer = player
     AndroidView(
         factory = { viewContext ->
             PlayerView(viewContext).apply {
                 useController = true
-                player = this@apply.player
+                player = mediaPlayer
             }
         },
-        update = { view -> view.player = player },
+        update = { view -> view.player = mediaPlayer },
         modifier = Modifier.fillMaxSize()
     )
 }
@@ -548,6 +549,7 @@ private fun InAppGifPlayer(item: MediaItem) {
     AndroidView(
         factory = { viewContext ->
             ImageView(viewContext).apply {
+                tag = item.uri
                 scaleType = ImageView.ScaleType.FIT_CENTER
                 val decoded = runCatching {
                     val source = ImageDecoder.createSource(viewContext.contentResolver, item.uri)
