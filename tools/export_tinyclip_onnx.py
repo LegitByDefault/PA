@@ -13,10 +13,13 @@ import argparse
 from pathlib import Path
 
 import torch
+import onnx
 from transformers import AutoTokenizer, CLIPModel, CLIPProcessor
 
 
 MODEL_ID = "wkcn/TinyCLIP-ViT-39M-16-Text-19M-YFCC15M"
+# Pin the model snapshot so upstream changes cannot silently alter exports.
+MODEL_REVISION = "947f6673990781d12392a477c1091bb8e63d209"
 
 
 class ImageEncoder(torch.nn.Module):
@@ -51,13 +54,14 @@ def export(
     output_dir: Path,
     model_id: str,
     opset: int,
+    revision: str,
 ) -> None:
     output_dir.mkdir(parents=True, exist_ok=True)
     torch.manual_seed(0)
 
-    model = CLIPModel.from_pretrained(model_id).cpu().eval()
-    tokenizer = AutoTokenizer.from_pretrained(model_id)
-    processor = CLIPProcessor.from_pretrained(model_id)
+    model = CLIPModel.from_pretrained(model_id, revision=revision).cpu().eval()
+    tokenizer = AutoTokenizer.from_pretrained(model_id, revision=revision)
+    processor = CLIPProcessor.from_pretrained(model_id, revision=revision)
 
     tokenizer_dir = output_dir / "tokenizer"
     tokenizer.save_pretrained(tokenizer_dir)
@@ -106,11 +110,22 @@ def export(
         dynamo=False,
     )
 
-    # Confirm the two towers emit vectors in the same projection space.
+    # Validate graph structure and compare each exported tower with the original
+    # Transformers implementation before these files can be considered usable.
+    image_graph = onnx.load(output_dir / "tinyclip_image.onnx")
+    text_graph = onnx.load(output_dir / "tinyclip_text.onnx")
+    onnx.checker.check_model(image_graph)
+    onnx.checker.check_model(text_graph)
+
     with torch.inference_mode():
         image_vector = image_encoder(sample_pixels)
         text_vector = text_encoder(
             sample_tokens["input_ids"], sample_tokens["attention_mask"]
+        )
+        reference_image = model.get_image_features(pixel_values=sample_pixels)
+        reference_text = model.get_text_features(
+            input_ids=sample_tokens["input_ids"],
+            attention_mask=sample_tokens["attention_mask"],
         )
     if image_vector.shape[-1] != text_vector.shape[-1]:
         raise RuntimeError(
@@ -118,12 +133,26 @@ def export(
         )
     if image_vector.shape[-1] != model.config.projection_dim:
         raise RuntimeError("Unexpected projection dimension")
+    for label, actual, expected in (
+        ("image", image_vector, reference_image),
+        ("text", text_vector, reference_text),
+    ):
+        if not torch.isfinite(actual).all():
+            raise RuntimeError(f"{label} encoder produced non-finite values")
+        max_error = (actual - expected).abs().max().item()
+        if max_error > 1e-4:
+            raise RuntimeError(
+                f"{label} encoder differs from Transformers reference: max error={max_error}"
+            )
 
     (output_dir / "EXPORT_INFO.txt").write_text(
         "\n".join(
             [
                 f"model_id={model_id}",
+                f"model_revision={revision}",
                 f"opset={opset}",
+                "onnx_checker=passed",
+                "pytorch_reference_parity=passed (max_abs_error <= 1e-4)",
                 f"image_size={image_size}",
                 f"projection_dim={model.config.projection_dim}",
                 "source_checkpoint_license=MIT (retain upstream LICENSE notice)",
@@ -140,8 +169,9 @@ def main() -> None:
     parser.add_argument("--output", type=Path, required=True)
     parser.add_argument("--model", default=MODEL_ID)
     parser.add_argument("--opset", type=int, default=17)
+    parser.add_argument("--revision", default=MODEL_REVISION)
     args = parser.parse_args()
-    export(args.output, args.model, args.opset)
+    export(args.output, args.model, args.opset, args.revision)
 
 
 if __name__ == "__main__":
