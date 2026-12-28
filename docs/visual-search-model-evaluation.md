@@ -1,0 +1,76 @@
+# Offline Visual Search: Model Evaluation
+
+Status: research in progress. No model has been approved for release or integrated into the app yet.
+
+## Product requirement
+
+Search must understand natural-language descriptions of locally stored photos, GIFs, and videos. It must rank relevant media even when filenames contain none of the query terms. Queries may combine objects, colors, scenery, locations, and activities (for example, "red motorcycle truck grass"). This is semantic image-text retrieval, not filename search or a fixed-label classifier.
+
+Runtime requirements:
+- All inference, tokenization, embeddings, and ranking happen on the device.
+- Bundle model weights and tokenizer with the installable app; no first-run model download.
+- No Google ML Kit, Play Services inference, remote API, telemetry, or network permission.
+- Index locally and incrementally; do not repeatedly re-encode unchanged media.
+- Include photos, representative frames from videos, and representative frames from animated GIFs.
+- Persist normalized embeddings locally and rank by cosine similarity (dot product after L2 normalization).
+
+## Candidate comparison
+
+| Candidate | Published size / quality information | License reported upstream | Assessment |
+|---|---|---|---|
+| Google SigLIP 2 Base/224 | Strong general-purpose image-text retrieval model. Available ONNX exports vary substantially: one split fp16 export is about 751 MB; int8 vision and text exports are about 378 MB combined, plus a large tokenizer. | Apache-2.0 | Promising quality, but currently too large for the preferred bundled-app footprint. Need verify the exact artifact and tokenizer before considering. |
+| TinyCLIP ViT-39M/16 Text-19M | ONNX int8 export listed at about 84.7 MB, tokenizer about 3.64 MB. Published ImageNet top-1 is 63.5%. | MIT | Best current size/quality candidate to test. Android CPU operator compatibility and retrieval quality still need validation. |
+| TinyCLIP ViT-8M/16 Text-3M | ONNX int8 export about 24.3 MB, tokenizer about 2.22 MB. Published ImageNet top-1 is 41.1%. | MIT | Very compact, but classification score suggests a material quality compromise for the requested broad natural-language search. Do not select based on size alone. |
+
+Important caveats:
+- ImageNet top-1 accuracy is not an image-retrieval benchmark. It is only a rough model-capacity signal.
+- A Hugging Face model card or converted ONNX export's declared license is not a substitute for checking the original model, weights, tokenizer, and conversion provenance separately.
+- ONNX quantization can produce operators that are absent from the Android CPU runtime. An existing Android TinyCLIP proof-of-concept reports that dynamic INT8 vision graphs using `ConvInteger` fail on its ONNX Runtime Android CPU build; it instead uses an FP32 vision tower and INT8 text tower. Do not assume an INT8 export will run.
+- SigLIP 2 exports have conflicting reported sizes between repositories. Validate the exact downloadable files and hashes rather than trusting a summary that says roughly 110 MB.
+
+## Android deployment findings
+
+ONNX Runtime has an official Android package and supports CPU inference by default, with NNAPI and XNNPACK options. Official guidance says accelerator performance is model- and device-specific; benchmark the actual graph on physical hardware. A custom/minimal runtime can reduce APK size, but requires deriving the required operator set from the selected model and validating it.
+
+A public Android proof-of-concept demonstrates the overall architecture using TinyCLIP, ONNX Runtime, ONNX Runtime Extensions, Room, and WorkManager:
+- background MediaStore indexing;
+- image encoder generates normalized embeddings;
+- Room stores media IDs and embedding blobs;
+- text encoder embeds each submitted query;
+- cosine ranking returns local content URIs;
+- all inference and search run offline.
+
+That proof-of-concept is useful implementation evidence, not proof that its smaller model meets My Media's quality target.
+
+## Required validation before model selection
+
+1. Verify original checkpoint, conversion repository, tokenizer, and runtime licenses; include notices in the app.
+2. Download exact candidate artifacts in a controlled build/research environment; record SHA-256 hashes and actual byte sizes.
+3. Inspect ONNX inputs, outputs, opset, external tensor data, and operators.
+4. Run model parity tests against the original checkpoint and verify image/text embeddings share the same projection space.
+5. Test ONNX Runtime Android CPU execution on API 29+; test NNAPI opportunistically but retain a reliable CPU fallback.
+6. Benchmark model load memory, per-image inference time, indexing throughput, query latency, battery/thermal behavior, and APK size.
+7. Evaluate retrieval on representative mixed queries, including multi-concept combinations and partial matches. Compare TinyCLIP 39M against SigLIP 2 where practical.
+8. Only then select and bundle the model. No cloud download or user-managed model install is acceptable for the final app.
+
+## Planned indexing and search design
+
+- Use Room for persistent media metadata and embeddings, keyed by stable MediaStore IDs/URIs plus modification metadata.
+- Use WorkManager for resumable incremental indexing with progress and sensible battery/charging constraints; keep the app usable while indexing.
+- Re-index only new or changed media. Remove stale rows when source media disappears or access is revoked.
+- Store embeddings as compact float arrays (512 dimensions = 2,048 bytes per media item; 768 dimensions = 3,072 bytes).
+- For videos and GIFs, sample a small number of representative frames locally and combine their embeddings (initially max/mean similarity or normalized pooled embedding); test temporal coverage so short events are not missed.
+- Embed the full natural-language query locally and rank all indexed media by cosine similarity. Add query decomposition/prompt expansion only if evaluation shows it improves multi-object and attribute matching without hurting precision.
+- Keep filename search as an optional secondary signal, never as a substitute for visual understanding.
+
+## Sources reviewed
+
+- [Google SigLIP 2 Base/224 model card](https://huggingface.co/google/siglip2-base-patch16-224)
+- [SigLIP 2 ONNX model and exported variants](https://huggingface.co/onnx-community/siglip2-base-patch16-224-ONNX/tree/main/onnx)
+- [SigLIP 2 ONNX CPU export candidate](https://huggingface.co/diegohh/siglip2-base-patch16-224)
+- [TinyCLIP 39M/16 ONNX variants](https://huggingface.co/onnx-community/TinyCLIP-ViT-39M-16-Text-19M-YFCC15M-ONNX/tree/main/onnx)
+- [TinyCLIP 8M/16 ONNX variants](https://huggingface.co/onnx-community/TinyCLIP-ViT-8M-16-Text-3M-YFCC15M-ONNX/tree/main/onnx)
+- [TinyCLIP model zoo and reported ImageNet scores](https://github.com/wkcn/TinyCLIP)
+- [Android semantic-search proof of concept and implementation notes](https://github.com/agup0009Synchronoss/edge_semantic_search)
+- [ONNX Runtime mobile deployment guidance](https://onnxruntime.ai/docs/tutorials/mobile/)
+- [ONNX Runtime Android and NNAPI documentation](https://onnxruntime.ai/docs/execution-providers/NNAPI-ExecutionProvider.html)
