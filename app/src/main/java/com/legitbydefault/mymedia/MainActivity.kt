@@ -81,6 +81,7 @@ private fun MyMediaApp() {
     var selectedFilter by remember { mutableStateOf("All") }
     var selectedTab by remember { mutableStateOf("Pictures") }
     var openedAlbum by remember { mutableStateOf<String?>(null) }
+    var openedFolderPath by remember { mutableStateOf<String?>(null) }
     var showAbout by remember { mutableStateOf(false) }
     var showSettings by remember { mutableStateOf(false) }
     var drawerOpen by remember { mutableStateOf(false) }
@@ -226,8 +227,8 @@ private fun MyMediaApp() {
             }
             Spacer(Modifier.height(12.dp))
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                listOf("Pictures", "Albums").forEach { tab ->
-                    TextButton(onClick = { selectedTab = tab; if (tab == "Albums") openedAlbum = null }) {
+                listOf("Pictures", "Albums", "Folders").forEach { tab ->
+                    TextButton(onClick = { selectedTab = tab; if (tab == "Albums") openedAlbum = null; if (tab == "Folders") openedFolderPath = null }) {
                         Icon(
                             if (tab == "Pictures") Icons.Default.Collections else Icons.Default.Folder,
                             contentDescription = null,
@@ -284,7 +285,92 @@ private fun MyMediaApp() {
                         else -> list.sortedByDescending { it.dateAdded }
                     }
                 }
-                if (selectedTab == "Albums") {
+                if (selectedTab == "Folders") {
+                    val currentPath = openedFolderPath.orEmpty()
+                    val normalizedPaths = filtered.mapNotNull { item ->
+                        item.relativePath?.trim('/')?.takeIf { it.isNotBlank() }
+                    }
+                    val prefix = if (currentPath.isBlank()) "" else "$currentPath/"
+                    val childFolders = normalizedPaths.mapNotNull { path ->
+                        if (!path.startsWith(prefix)) return@mapNotNull null
+                        val remainder = path.removePrefix(prefix)
+                        val next = remainder.substringBefore('/')
+                        if (next.isBlank() || remainder == next) null else "$prefix$next"
+                    }.distinct().sortedBy { it.substringAfterLast('/').lowercase(Locale.ROOT) }
+                    val folderFiles = filtered.filter {
+                        (it.relativePath?.trim('/') ?: "") == currentPath
+                    }
+                    if (currentPath.isNotBlank()) {
+                        Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
+                            IconButton(onClick = {
+                                openedFolderPath = currentPath.substringBeforeLast('/', "").ifBlank { null }
+                            }) {
+                                Icon(Icons.Default.ArrowBack, contentDescription = "Back to folders", tint = Paper)
+                            }
+                            Text(currentPath.substringAfterLast('/'), color = Paper, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+                            Spacer(Modifier.weight(1f))
+                            Text("${folderFiles.size} ITEMS", color = Color.Gray, style = MaterialTheme.typography.labelSmall)
+                        }
+                        Text(currentPath, color = Color.Gray, style = MaterialTheme.typography.labelSmall, modifier = Modifier.padding(start = 12.dp, bottom = 8.dp))
+                    } else {
+                        Text("DEVICE FOLDERS", color = Color.Gray, style = MaterialTheme.typography.labelSmall, modifier = Modifier.padding(start = 8.dp, bottom = 8.dp))
+                    }
+                    if (childFolders.isEmpty() && folderFiles.isEmpty()) {
+                        Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                            Text("No folders or media here.", color = Color.Gray)
+                        }
+                    } else {
+                        if (childFolders.isNotEmpty()) {
+                            LazyVerticalGrid(
+                                columns = GridCells.Fixed(2),
+                                contentPadding = PaddingValues(bottom = 8.dp),
+                                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                                verticalArrangement = Arrangement.spacedBy(10.dp),
+                                modifier = Modifier.heightIn(max = 220.dp)
+                            ) {
+                                items(childFolders, key = { it }) { path ->
+                                    val label = path.substringAfterLast('/')
+                                    val count = filtered.count { it.relativePath?.trim('/')?.startsWith(path) == true }
+                                    Column(
+                                        Modifier.fillMaxWidth()
+                                            .background(Panel, RoundedCornerShape(14.dp))
+                                            .clickable { openedFolderPath = path }
+                                            .padding(12.dp)
+                                    ) {
+                                        Row(verticalAlignment = Alignment.CenterVertically) {
+                                            Icon(Icons.Default.Folder, contentDescription = null, tint = Accent)
+                                            Spacer(Modifier.width(8.dp))
+                                            Text(label, fontWeight = FontWeight.SemiBold, maxLines = 1)
+                                        }
+                                        Text("$count items", color = Color.Gray, style = MaterialTheme.typography.labelSmall)
+                                    }
+                                }
+                            }
+                        }
+                        if (folderFiles.isNotEmpty()) {
+                            Text("FILES", color = Color.Gray, style = MaterialTheme.typography.labelSmall, modifier = Modifier.padding(start = 8.dp, top = 8.dp, bottom = 6.dp))
+                            LazyVerticalGrid(
+                                columns = GridCells.Adaptive(minSize = 112.dp),
+                                contentPadding = PaddingValues(bottom = 24.dp),
+                                horizontalArrangement = Arrangement.spacedBy(4.dp),
+                                verticalArrangement = Arrangement.spacedBy(4.dp),
+                                modifier = Modifier.weight(1f)
+                            ) {
+                                items(folderFiles, key = { it.uri.toString() }) { item ->
+                                    MediaThumbnail(
+                                        item = item,
+                                        isPreviewing = previewItem?.uri == item.uri,
+                                        previewPlayer = previewPlayer,
+                                        onClick = { openedMedia = item },
+                                        onLongPress = {
+                                            if (previewEnabled && item.kind != MediaKind.PHOTO) previewItem = item
+                                        }
+                                    )
+                                }
+                            }
+                        }
+                    }
+                } else if (selectedTab == "Albums") {
                     if (openedAlbum != null) {
                         val albumItems = filtered.filter { (it.bucketName ?: "Other") == openedAlbum }
                         Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
