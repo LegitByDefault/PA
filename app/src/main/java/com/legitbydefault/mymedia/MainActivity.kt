@@ -1,6 +1,7 @@
 package com.legitbydefault.mymedia
 
 import android.Manifest
+import android.content.Context
 import android.content.pm.PackageManager
 import android.os.Build
 import android.os.Bundle
@@ -52,7 +53,7 @@ class MainActivity : ComponentActivity() {
 private fun MyMediaApp() {
     val context = LocalContext.current
     var media by remember { mutableStateOf<List<MediaItem>>(emptyList()) }
-    var granted by remember { mutableStateOf(hasMediaPermission()) }
+    var granted by remember { mutableStateOf(hasMediaPermission(context)) }
     var query by remember { mutableStateOf("") }
     var selectedFilter by remember { mutableStateOf("All") }
     var selectedTab by remember { mutableStateOf("Pictures") }
@@ -64,7 +65,7 @@ private fun MyMediaApp() {
     val permissions = rememberLauncherForActivityResult(
         ActivityResultContracts.RequestMultiplePermissions()
     ) {
-        granted = hasMediaPermission()
+        granted = hasMediaPermission(context)
         if (granted) refresh()
     }
 
@@ -232,16 +233,26 @@ private fun MediaThumbnail(item: MediaItem) {
     }
 }
 
-private fun ComponentActivity.hasMediaPermission(): Boolean {
-    val image = ContextCompat.checkSelfPermission(this, Manifest.permission.READ_MEDIA_IMAGES) == PackageManager.PERMISSION_GRANTED
-    val video = ContextCompat.checkSelfPermission(this, Manifest.permission.READ_MEDIA_VIDEO) == PackageManager.PERMISSION_GRANTED
-    val selected = Build.VERSION.SDK_INT >= 34 &&
-        ContextCompat.checkSelfPermission(this, Manifest.permission.READ_MEDIA_VISUAL_USER_SELECTED) == PackageManager.PERMISSION_GRANTED
-    return image || video || selected
+private fun hasMediaPermission(context: Context): Boolean {
+    if (Build.VERSION.SDK_INT >= 33) {
+        val images = ContextCompat.checkSelfPermission(context, Manifest.permission.READ_MEDIA_IMAGES) == PackageManager.PERMISSION_GRANTED
+        val videos = ContextCompat.checkSelfPermission(context, Manifest.permission.READ_MEDIA_VIDEO) == PackageManager.PERMISSION_GRANTED
+        val selected = Build.VERSION.SDK_INT >= 34 &&
+            ContextCompat.checkSelfPermission(context, Manifest.permission.READ_MEDIA_VISUAL_USER_SELECTED) == PackageManager.PERMISSION_GRANTED
+        return images || videos || selected
+    }
+    return ContextCompat.checkSelfPermission(context, Manifest.permission.READ_EXTERNAL_STORAGE) == PackageManager.PERMISSION_GRANTED
 }
 
-private fun requiredPermissions(): Array<String> = buildList {
-    add(Manifest.permission.READ_MEDIA_IMAGES)
-    add(Manifest.permission.READ_MEDIA_VIDEO)
-    if (Build.VERSION.SDK_INT >= 34) add(Manifest.permission.READ_MEDIA_VISUAL_USER_SELECTED)
-}.toTypedArray()
+private fun requiredPermissions(): Array<String> = when {
+    Build.VERSION.SDK_INT >= 34 -> arrayOf(
+        Manifest.permission.READ_MEDIA_IMAGES,
+        Manifest.permission.READ_MEDIA_VIDEO,
+        Manifest.permission.READ_MEDIA_VISUAL_USER_SELECTED
+    )
+    Build.VERSION.SDK_INT >= 33 -> arrayOf(
+        Manifest.permission.READ_MEDIA_IMAGES,
+        Manifest.permission.READ_MEDIA_VIDEO
+    )
+    else -> arrayOf(Manifest.permission.READ_EXTERNAL_STORAGE)
+}
