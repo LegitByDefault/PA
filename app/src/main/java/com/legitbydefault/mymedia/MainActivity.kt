@@ -8,11 +8,13 @@ import android.os.Build
 import android.os.Bundle
 import android.graphics.drawable.AnimatedImageDrawable
 import android.graphics.ImageDecoder
+import android.util.Size
 import android.widget.ImageView
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
@@ -38,6 +40,8 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -47,7 +51,9 @@ import androidx.media3.common.MediaItem as PlayerMediaItem
 import androidx.media3.common.Player
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.ui.PlayerView
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -515,19 +521,7 @@ private fun MediaThumbnail(
                 modifier = Modifier.fillMaxSize()
             )
         } else {
-            AndroidView(
-                factory = { context ->
-                    ImageView(context).apply {
-                        scaleType = ImageView.ScaleType.CENTER_CROP
-                        setImageURI(item.uri)
-                    }
-                },
-                update = { view -> if (view.tag != item.uri) {
-                    view.tag = item.uri
-                    view.setImageURI(item.uri)
-                } },
-                modifier = Modifier.fillMaxSize()
-            )
+            LocalMediaThumbnail(item = item)
         }
         if (item.kind != MediaKind.PHOTO && !isPreviewing) {
             Text(
@@ -538,6 +532,29 @@ private fun MediaThumbnail(
                 style = MaterialTheme.typography.labelSmall
             )
         }
+    }
+}
+
+@Composable
+private fun LocalMediaThumbnail(item: MediaItem) {
+    val context = LocalContext.current
+    var bitmap by remember(item.uri) { mutableStateOf<android.graphics.Bitmap?>(null) }
+    LaunchedEffect(item.uri) {
+        bitmap = withContext(Dispatchers.IO) {
+            runCatching {
+                context.contentResolver.loadThumbnail(item.uri, Size(512, 512), null)
+            }.getOrNull()
+        }
+    }
+    if (bitmap != null) {
+        Image(
+            bitmap = bitmap!!.asImageBitmap(),
+            contentDescription = item.name,
+            contentScale = ContentScale.Crop,
+            modifier = Modifier.fillMaxSize()
+        )
+    } else {
+        Box(Modifier.fillMaxSize().background(Panel))
     }
 }
 
