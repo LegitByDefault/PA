@@ -48,7 +48,7 @@ That proof-of-concept is useful architectural evidence, not proof that its small
 ## Reproducible conversion groundwork
 
 - Added `tools/export_tinyclip_onnx.py` to export the original TinyCLIP checkpoint into separate image/text ONNX embedding towers and save tokenizer and processor assets.
-- The exporter pins the original Hugging Face model snapshot (`c283bc6`), validates both ONNX graphs with the ONNX checker, compares both PyTorch encoder outputs with the Transformers reference implementation, checks finite values and projection dimensions, and records the source revision in `EXPORT_INFO.txt`.
+- The exporter pins the original Hugging Face model snapshot (`c283bc6e4a503c2c0723d2921ec0251b74433861`), validates both ONNX graphs with the ONNX checker, compares both PyTorch encoder outputs with the Transformers reference implementation, checks finite values and projection dimensions, and records the source revision in `EXPORT_INFO.txt`.
 - Pinned the export environment in `tools/requirements-export.txt` and added the upstream TinyCLIP MIT notice at `third_party/TinyCLIP-LICENSE.txt`.
 - This is conversion tooling only; it has not yet been executed against the full checkpoint, and it does not mean the model has been selected or integrated into the Android app.
 
