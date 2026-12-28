@@ -1,0 +1,25 @@
+<Window x:Class="MyMedia.Windows.SettingsWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="My Media Settings" Height="650" Width="760" MinHeight="540" MinWidth="650"
+        WindowStartupLocation="CenterOwner" Background="{StaticResource Ink}">
+  <DockPanel Margin="22">
+    <StackPanel DockPanel.Dock="Top">
+      <TextBlock Text="Settings" FontSize="26" FontWeight="Bold" Margin="0,0,0,18"/>
+      <TextBlock Text="LIBRARY FOLDERS" Foreground="{StaticResource Accent}" FontWeight="Bold" Margin="0,0,0,8"/>
+      <TextBlock Text="My Media indexes the folders you select. Files stay in their original locations; adding a folder does not copy or move anything." Foreground="#B7BBC4" TextWrapping="Wrap" Margin="0,0,0,10"/>
+    </StackPanel>
+    <ListBox x:Name="FolderList" Background="#1B1D22" Foreground="White" BorderBrush="#454954" Margin="0,0,0,10"/>
+    <StackPanel DockPanel.Dock="Bottom">
+      <Separator Background="#454954" Margin="0,10"/>
+      <TextBlock Text="DEVICE CONNECTION" Foreground="{StaticResource Accent}" FontWeight="Bold" Margin="0,8"/>
+      <TextBlock Text="Wi-Fi pairing and two-way sync are being added to both apps. The desktop app will only accept connections you approve; it will not expose your library to the internet." Foreground="#B7BBC4" TextWrapping="Wrap"/>
+      <TextBlock Text="Bluetooth transfer will be offered as a separate option where supported by both devices." Foreground="#B7BBC4" TextWrapping="Wrap" Margin="0,6,0,0"/>
+      <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" Margin="0,18,0,0">
+        <Button Content="Remove selected folder" Click="RemoveFolder_Click"/>
+        <Button Content="Add folder" Click="AddFolder_Click"/>
+        <Button Content="Close" IsDefault="True" Click="Close_Click"/>
+      </StackPanel>
+    </StackPanel>
+  </DockPanel>
+</Window>
