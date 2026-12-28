@@ -14,7 +14,8 @@ class MediaStoreRepository(private val context: Context) {
             MediaStore.MediaColumns.MIME_TYPE,
             MediaStore.MediaColumns.DATE_ADDED,
             MediaStore.MediaColumns.BUCKET_ID,
-            MediaStore.MediaColumns.BUCKET_DISPLAY_NAME
+            MediaStore.MediaColumns.BUCKET_DISPLAY_NAME,
+            MediaStore.MediaColumns.RELATIVE_PATH
         )
 
         val collections = listOf(
@@ -36,6 +37,7 @@ class MediaStoreRepository(private val context: Context) {
                 val dateCol = cursor.getColumnIndexOrThrow(MediaStore.MediaColumns.DATE_ADDED)
                 val bucketIdCol = cursor.getColumnIndex(MediaStore.MediaColumns.BUCKET_ID)
                 val bucketNameCol = cursor.getColumnIndex(MediaStore.MediaColumns.BUCKET_DISPLAY_NAME)
+                val relativePathCol = cursor.getColumnIndex(MediaStore.MediaColumns.RELATIVE_PATH)
                 while (cursor.moveToNext()) {
                     val id = cursor.getLong(idCol)
                     val mime = cursor.getString(mimeCol).orEmpty()
@@ -53,6 +55,7 @@ class MediaStoreRepository(private val context: Context) {
                         dateAdded = cursor.getLong(dateCol),
                         bucketId = if (bucketIdCol >= 0) cursor.getString(bucketIdCol) else null,
                         bucketName = if (bucketNameCol >= 0) cursor.getString(bucketNameCol) else null,
+                        relativePath = if (relativePathCol >= 0) cursor.getString(relativePathCol) else null,
                         kind = kind
                     )
                 }
