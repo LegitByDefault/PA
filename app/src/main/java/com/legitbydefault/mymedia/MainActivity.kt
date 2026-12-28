@@ -80,6 +80,7 @@ private fun MyMediaApp() {
     var query by remember { mutableStateOf("") }
     var selectedFilter by remember { mutableStateOf("All") }
     var selectedTab by remember { mutableStateOf("Pictures") }
+    var openedAlbum by remember { mutableStateOf<String?>(null) }
     var showAbout by remember { mutableStateOf(false) }
     var showSettings by remember { mutableStateOf(false) }
     var drawerOpen by remember { mutableStateOf(false) }
@@ -226,7 +227,7 @@ private fun MyMediaApp() {
             Spacer(Modifier.height(12.dp))
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 listOf("Pictures", "Albums").forEach { tab ->
-                    TextButton(onClick = { selectedTab = tab }) {
+                    TextButton(onClick = { selectedTab = tab; if (tab == "Albums") openedAlbum = null }) {
                         Icon(
                             if (tab == "Pictures") Icons.Default.Collections else Icons.Default.Folder,
                             contentDescription = null,
@@ -284,17 +285,58 @@ private fun MyMediaApp() {
                     }
                 }
                 if (selectedTab == "Albums") {
-                    val albums = filtered.groupBy { it.bucketName ?: "Other" }.toList().sortedBy { it.first.lowercase() }
-                    LazyVerticalGrid(
-                        columns = GridCells.Fixed(2),
-                        contentPadding = PaddingValues(bottom = 24.dp),
-                        horizontalArrangement = Arrangement.spacedBy(10.dp),
-                        verticalArrangement = Arrangement.spacedBy(10.dp)
-                    ) {
-                        items(albums, key = { it.first }) { (name, items) ->
-                            Column(Modifier.fillMaxWidth().background(Panel, RoundedCornerShape(14.dp)).padding(12.dp)) {
-                                Text(name, fontWeight = FontWeight.SemiBold)
-                                Text("${items.size} items", color = Color.Gray, style = MaterialTheme.typography.labelSmall)
+                    if (openedAlbum != null) {
+                        val albumItems = filtered.filter { (it.bucketName ?: "Other") == openedAlbum }
+                        Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
+                            IconButton(onClick = { openedAlbum = null }) {
+                                Icon(Icons.Default.ArrowBack, contentDescription = "Back to albums", tint = Paper)
+                            }
+                            Text(openedAlbum ?: "", color = Paper, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+                            Spacer(Modifier.weight(1f))
+                            Text("${albumItems.size} ITEMS", color = Color.Gray, style = MaterialTheme.typography.labelSmall)
+                        }
+                        if (albumItems.isEmpty()) {
+                            Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                                Text("No matching files in this album.", color = Color.Gray)
+                            }
+                        } else {
+                            LazyVerticalGrid(
+                                columns = GridCells.Adaptive(minSize = 112.dp),
+                                contentPadding = PaddingValues(bottom = 24.dp),
+                                horizontalArrangement = Arrangement.spacedBy(4.dp),
+                                verticalArrangement = Arrangement.spacedBy(4.dp)
+                            ) {
+                                items(albumItems, key = { it.uri.toString() }) { item ->
+                                    MediaThumbnail(
+                                        item = item,
+                                        isPreviewing = previewItem?.uri == item.uri,
+                                        previewPlayer = previewPlayer,
+                                        onClick = { openedMedia = item },
+                                        onLongPress = {
+                                            if (previewEnabled && item.kind != MediaKind.PHOTO) previewItem = item
+                                        }
+                                    )
+                                }
+                            }
+                        }
+                    } else {
+                        val albums = filtered.groupBy { it.bucketName ?: "Other" }.toList().sortedBy { it.first.lowercase() }
+                        LazyVerticalGrid(
+                            columns = GridCells.Fixed(2),
+                            contentPadding = PaddingValues(bottom = 24.dp),
+                            horizontalArrangement = Arrangement.spacedBy(10.dp),
+                            verticalArrangement = Arrangement.spacedBy(10.dp)
+                        ) {
+                            items(albums, key = { it.first }) { (name, albumMedia) ->
+                                Column(
+                                    Modifier.fillMaxWidth()
+                                        .background(Panel, RoundedCornerShape(14.dp))
+                                        .clickable { openedAlbum = name }
+                                        .padding(12.dp)
+                                ) {
+                                    Text(name, fontWeight = FontWeight.SemiBold)
+                                    Text("${albumMedia.size} items", color = Color.Gray, style = MaterialTheme.typography.labelSmall)
+                                }
                             }
                         }
                     }
