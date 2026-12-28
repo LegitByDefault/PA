@@ -19,10 +19,11 @@ Runtime requirements:
 | Candidate | Published size / quality information | License reported upstream | Assessment |
 |---|---|---|---|
 | Google SigLIP 2 Base/224 | Strong general-purpose image-text retrieval model. Available ONNX exports vary substantially: one split fp16 export is about 751 MB; int8 vision and text exports are about 378 MB combined, plus a large tokenizer. | Apache-2.0 | Promising quality, but currently too large for the preferred bundled-app footprint. Need verify the exact artifact and tokenizer before considering. |
-| TinyCLIP ViT-39M/16 Text-19M | ONNX int8 export listed at about 84.7 MB, tokenizer about 3.64 MB. Published ImageNet top-1 is 63.5%. | MIT | Best current size/quality candidate to test. Android CPU operator compatibility and retrieval quality still need validation. |
+| TinyCLIP ViT-39M/16 Text-19M | One ONNX INT8 export is listed at about 84.7 MB, tokenizer.json about 3.64 MB (the full repository is about 1.12 GB because it contains multiple alternate model exports). The upstream TinyCLIP checkpoint's Hugging Face card declares MIT. Published ImageNet top-1 is 63.5%. | MIT | Best current size/quality candidate to test. Android CPU operator compatibility and retrieval quality still need validation. |
 | TinyCLIP ViT-8M/16 Text-3M | ONNX int8 export about 24.3 MB, tokenizer about 2.22 MB. Published ImageNet top-1 is 41.1%. | MIT | Very compact, but classification score suggests a material quality compromise for the requested broad natural-language search. Do not select based on size alone. |
 
 Important caveats:
+- The original TinyCLIP checkpoint declares MIT, but the ONNX export repository is an automatically generated conversion and does not clearly declare its own license in its model card. Before bundling, preserve the original MIT notice and verify conversion/export terms and the full tokenizer/vocabulary asset provenance. Do not assume a missing export-repository license is automatically resolved by the base checkpoint license.
 - ImageNet top-1 accuracy is not an image-retrieval benchmark. It is only a rough model-capacity signal.
 - A Hugging Face model card or converted ONNX export's declared license is not a substitute for checking the original model, weights, tokenizer, and conversion provenance separately.
 - ONNX quantization can produce operators that are absent from the Android CPU runtime. An existing Android TinyCLIP proof-of-concept reports that dynamic INT8 vision graphs using `ConvInteger` fail on its ONNX Runtime Android CPU build; it instead uses an FP32 vision tower and INT8 text tower. Do not assume an INT8 export will run.
@@ -68,7 +69,8 @@ That proof-of-concept is useful architectural evidence, not proof that its small
 - [Google SigLIP 2 Base/224 model card](https://huggingface.co/google/siglip2-base-patch16-224)
 - [SigLIP 2 ONNX model and exported variants](https://huggingface.co/onnx-community/siglip2-base-patch16-224-ONNX/tree/main/onnx)
 - [SigLIP 2 ONNX CPU export candidate](https://huggingface.co/diegohh/siglip2-base-patch16-224)
-- [TinyCLIP 39M/16 ONNX variants](https://huggingface.co/onnx-community/TinyCLIP-ViT-39M-16-Text-19M-YFCC15M-ONNX/tree/main/onnx)
+- [TinyCLIP 39M/16 ONNX variants and exact listed file sizes](https://huggingface.co/onnx-community/TinyCLIP-ViT-39M-16-Text-19M-YFCC15M-ONNX/tree/main/onnx)
+- [Original TinyCLIP checkpoint with MIT license declaration](https://huggingface.co/wkcn/TinyCLIP-ViT-39M-16-Text-19M-YFCC15M)
 - [TinyCLIP 8M/16 ONNX variants](https://huggingface.co/onnx-community/TinyCLIP-ViT-8M-16-Text-3M-YFCC15M-ONNX/tree/main/onnx)
 - [TinyCLIP model zoo and reported ImageNet scores](https://github.com/wkcn/TinyCLIP)
 - [Android semantic-search proof of concept and implementation notes](https://github.com/agup0009Synchronoss/edge_semantic_search)
