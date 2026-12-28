@@ -40,7 +40,7 @@ A public Android proof-of-concept demonstrates the overall architecture using Ti
 - cosine ranking returns local content URIs;
 - all inference and search run offline.
 
-That proof-of-concept is useful implementation evidence, not proof that its smaller model meets My Media's quality target.
+That proof-of-concept is useful architectural evidence, not proof that its smaller model meets My Media's quality target. Its GitHub repository currently declares no license, so its source code must not be copied into My Media unless its author grants permission or a compatible license is added. Treat it as a design reference only.
 
 ## Required validation before model selection
 
