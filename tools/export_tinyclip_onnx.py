@@ -4,16 +4,16 @@
 This script downloads the original checkpoint at export/build time. The Android
 application must bundle the resulting ONNX files and tokenizer assets; it must
 never download them at runtime.
-
-Tested target API: transformers 4.49.x, PyTorch 2.5.x, ONNX 1.17.x.
 """
 from __future__ import annotations
 
 import argparse
 from pathlib import Path
 
-import torch
+import numpy as np
 import onnx
+import onnxruntime as ort
+import torch
 from transformers import AutoTokenizer, CLIPModel, CLIPProcessor
 
 
@@ -48,6 +48,59 @@ class TextEncoder(torch.nn.Module):
             return_dict=True,
         )
         return self.text_projection(output.pooler_output)
+
+
+def assert_onnx_runtime_parity(
+    output_dir: Path,
+    sample_pixels: torch.Tensor,
+    input_ids: torch.Tensor,
+    attention_mask: torch.Tensor,
+    reference_image: torch.Tensor,
+    reference_text: torch.Tensor,
+) -> None:
+    """Execute both exported graphs on CPU and compare them to PyTorch."""
+    options = ort.SessionOptions()
+    options.intra_op_num_threads = 1
+    options.inter_op_num_threads = 1
+    image_session = ort.InferenceSession(
+        str(output_dir / "tinyclip_image.onnx"),
+        sess_options=options,
+        providers=["CPUExecutionProvider"],
+    )
+    text_session = ort.InferenceSession(
+        str(output_dir / "tinyclip_text.onnx"),
+        sess_options=options,
+        providers=["CPUExecutionProvider"],
+    )
+
+    actual_image = image_session.run(
+        ["image_embedding"], {"pixel_values": sample_pixels.numpy()}
+    )[0]
+    actual_text = text_session.run(
+        ["text_embedding"],
+        {
+            "input_ids": input_ids.numpy(),
+            "attention_mask": attention_mask.numpy(),
+        },
+    )[0]
+
+    for label, actual, expected in (
+        ("image", actual_image, reference_image.detach().cpu().numpy()),
+        ("text", actual_text, reference_text.detach().cpu().numpy()),
+    ):
+        if not np.isfinite(actual).all():
+            raise RuntimeError(f"ONNX Runtime {label} encoder produced non-finite values")
+        if actual.shape != expected.shape:
+            raise RuntimeError(
+                f"ONNX Runtime {label} shape mismatch: "
+                f"actual={actual.shape}, expected={expected.shape}"
+            )
+        max_error = float(np.max(np.abs(actual - expected)))
+        if not np.allclose(actual, expected, rtol=1e-4, atol=1e-4):
+            raise RuntimeError(
+                f"ONNX Runtime {label} output differs from PyTorch: "
+                f"max_abs_error={max_error}"
+            )
 
 
 def export(
@@ -110,8 +163,7 @@ def export(
         dynamo=False,
     )
 
-    # Validate graph structure and compare each exported tower with the original
-    # Transformers implementation before these files can be considered usable.
+    # Validate graph structure and compare both exported towers with PyTorch.
     image_graph = onnx.load(output_dir / "tinyclip_image.onnx")
     text_graph = onnx.load(output_dir / "tinyclip_text.onnx")
     onnx.checker.check_model(image_graph)
@@ -145,6 +197,17 @@ def export(
                 f"{label} encoder differs from Transformers reference: max error={max_error}"
             )
 
+    # ONNX graph validation alone does not prove that an inference runtime can
+    # execute the graph. Require CPU ONNX Runtime execution and numerical parity.
+    assert_onnx_runtime_parity(
+        output_dir,
+        sample_pixels,
+        sample_tokens["input_ids"],
+        sample_tokens["attention_mask"],
+        reference_image,
+        reference_text,
+    )
+
     (output_dir / "EXPORT_INFO.txt").write_text(
         "\n".join(
             [
@@ -153,6 +216,8 @@ def export(
                 f"opset={opset}",
                 "onnx_checker=passed",
                 "pytorch_reference_parity=passed (max_abs_error <= 1e-4)",
+                "onnxruntime_cpu_execution=passed",
+                "onnxruntime_pytorch_parity=passed (rtol=1e-4, atol=1e-4)",
                 f"image_size={image_size}",
                 f"projection_dim={model.config.projection_dim}",
                 "source_checkpoint_license=MIT (retain upstream LICENSE notice)",
