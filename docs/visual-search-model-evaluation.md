@@ -45,6 +45,12 @@ A public Android proof-of-concept demonstrates the overall architecture using Ti
 
 That proof-of-concept is useful architectural evidence, not proof that its smaller model meets My Media's quality target. Its GitHub repository currently declares no license, so its source code must not be copied into My Media unless its author grants permission or a compatible license is added. Treat it as a design reference only.
 
+## Reproducible conversion groundwork
+
+- Added `tools/export_tinyclip_onnx.py` to export the original TinyCLIP checkpoint into separate image/text ONNX embedding towers, save tokenizer and processor assets, and verify that both towers produce matching projection dimensions.
+- Pinned the export environment in `tools/requirements-export.txt` and added the upstream TinyCLIP MIT notice at `third_party/TinyCLIP-LICENSE.txt`.
+- This is conversion tooling only; it has not yet been executed against the full checkpoint, and it does not mean the model has been selected or integrated into the Android app.
+
 ## Required validation before model selection
 
 1. Verify original checkpoint, conversion repository, tokenizer, and runtime licenses; include notices in the app.
