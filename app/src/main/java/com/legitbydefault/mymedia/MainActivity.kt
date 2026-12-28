@@ -31,6 +31,8 @@ import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Share
 import androidx.compose.material.icons.filled.PlayArrow
+import androidx.compose.material.icons.filled.Menu
+import androidx.compose.material.icons.filled.ArrowBack
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -73,6 +75,9 @@ private fun MyMediaApp() {
     var selectedTab by remember { mutableStateOf("Pictures") }
     var showAbout by remember { mutableStateOf(false) }
     var showSettings by remember { mutableStateOf(false) }
+    var drawerOpen by remember { mutableStateOf(false) }
+    val drawerState = rememberDrawerState(initialValue = DrawerValue.Closed)
+    val scope = rememberCoroutineScope()
     var previewEnabled by remember {
         mutableStateOf(context.getSharedPreferences("my_media_local", Context.MODE_PRIVATE).getBoolean("press_preview_enabled", true))
     }
@@ -125,11 +130,49 @@ private fun MyMediaApp() {
             onSurface = Paper
         )
     ) {
-        Column(
+        ModalNavigationDrawer(
+            drawerState = drawerState,
+            scrimColor = Color.Black.copy(alpha = 0.48f),
+            drawerContent = {
+                ModalDrawerSheet(
+                    drawerContainerColor = Color(0xE61B1D22),
+                    modifier = Modifier.width(292.dp)
+                ) {
+                    Column(Modifier.fillMaxWidth().padding(18.dp)) {
+                        Text("MY MEDIA", color = Accent, style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold)
+                        Text("Your library", color = Paper, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
+                        Spacer(Modifier.height(24.dp))
+                        TextButton(onClick = { showSettings = false; scope.launch { drawerState.close() } }, modifier = Modifier.fillMaxWidth()) {
+                            Text("Gallery", color = Paper, modifier = Modifier.fillMaxWidth())
+                        }
+                        TextButton(onClick = { showSettings = true; scope.launch { drawerState.close() } }, modifier = Modifier.fillMaxWidth()) {
+                            Text("Settings", color = Paper, modifier = Modifier.fillMaxWidth())
+                        }
+                        TextButton(onClick = { showAbout = true; scope.launch { drawerState.close() } }, modifier = Modifier.fillMaxWidth()) {
+                            Text("About My Media", color = Paper, modifier = Modifier.fillMaxWidth())
+                        }
+                    }
+                }
+            }
+        ) {
+        if (showSettings) {
+            SettingsPage(
+                previewEnabled = previewEnabled,
+                onPreviewEnabledChange = { enabled ->
+                    previewEnabled = enabled
+                    context.getSharedPreferences("my_media_local", Context.MODE_PRIVATE)
+                        .edit().putBoolean("press_preview_enabled", enabled).apply()
+                },
+                onBack = { showSettings = false }
+            )
+        } else Column(
             Modifier.fillMaxSize().background(Ink).padding(horizontal = 16.dp)
         ) {
             Spacer(Modifier.height(18.dp))
             Row(verticalAlignment = Alignment.CenterVertically) {
+                IconButton(onClick = { scope.launch { drawerState.open() } }) {
+                    Icon(Icons.Default.Menu, contentDescription = "Open menu", tint = Paper)
+                }
                 Box(
                     Modifier.size(42.dp).background(Accent, RoundedCornerShape(12.dp)),
                     contentAlignment = Alignment.Center
@@ -142,12 +185,6 @@ private fun MyMediaApp() {
                     Text("YOUR LIBRARY · ON THIS DEVICE", style = MaterialTheme.typography.labelSmall, color = Color.LightGray)
                 }
                 Spacer(Modifier.weight(1f))
-                TextButton(onClick = { showSettings = true }) {
-                    Text("Settings", color = Accent)
-                }
-                TextButton(onClick = { showAbout = true }) {
-                    Text("About", color = Accent)
-                }
             }
             Spacer(Modifier.height(22.dp))
             OutlinedTextField(
@@ -310,32 +347,6 @@ private fun MyMediaApp() {
                     }
                 )
             }
-            if (showSettings) {
-                AlertDialog(
-                    onDismissRequest = { showSettings = false },
-                    title = { Text("Settings") },
-                    text = {
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            Column(Modifier.weight(1f)) {
-                                Text("Press-and-preview", fontWeight = FontWeight.SemiBold)
-                                Text("Touch and hold a GIF or video to play it in the grid. Playback continues after you release. Selecting another preview stops the previous one.", color = Color.LightGray, style = MaterialTheme.typography.bodySmall)
-                            }
-                            Switch(
-                                checked = previewEnabled,
-                                onCheckedChange = { enabled ->
-                                    previewEnabled = enabled
-                                    context.getSharedPreferences("my_media_local", Context.MODE_PRIVATE)
-                                        .edit().putBoolean("press_preview_enabled", enabled).apply()
-                                }
-                            )
-                        }
-                    },
-                    confirmButton = { TextButton(onClick = { showSettings = false }) { Text("Close") } },
-                    containerColor = Panel,
-                    titleContentColor = Paper,
-                    textContentColor = Paper
-                )
-            }
             if (showAbout) {
                 AlertDialog(
                     onDismissRequest = { showAbout = false },
@@ -356,6 +367,42 @@ private fun MyMediaApp() {
                     textContentColor = Paper
                 )
             }
+        }
+        }
+    }
+}
+
+@Composable
+private fun SettingsPage(
+    previewEnabled: Boolean,
+    onPreviewEnabledChange: (Boolean) -> Unit,
+    onBack: () -> Unit
+) {
+    Column(
+        Modifier.fillMaxSize().background(Ink).padding(horizontal = 20.dp)
+    ) {
+        Spacer(Modifier.height(12.dp))
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            IconButton(onClick = onBack) { Icon(Icons.Default.ArrowBack, contentDescription = "Back", tint = Paper) }
+            Text("Settings", color = Paper, style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
+        }
+        Spacer(Modifier.height(20.dp))
+        Text("PLAYBACK", color = Accent, style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold)
+        Spacer(Modifier.height(8.dp))
+        Row(
+            Modifier.fillMaxWidth().background(Panel, RoundedCornerShape(14.dp)).padding(16.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Column(Modifier.weight(1f)) {
+                Text("Press-and-preview", color = Paper, fontWeight = FontWeight.SemiBold)
+                Spacer(Modifier.height(4.dp))
+                Text(
+                    "Touch and hold a GIF or video in the grid to start a preview. Playback continues when you release. Starting another preview stops the previous one.",
+                    color = Color.LightGray,
+                    style = MaterialTheme.typography.bodySmall
+                )
+            }
+            Switch(checked = previewEnabled, onCheckedChange = onPreviewEnabledChange)
         }
     }
 }
