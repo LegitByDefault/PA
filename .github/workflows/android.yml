@@ -41,3 +41,14 @@ jobs:
         with:
           name: my-media-debug
           path: app/build/outputs/apk/debug/app-debug.apk
+
+  windows-build:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Set up .NET
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '8.0.x'
+      - name: Build Windows 11 app
+        run: dotnet build windows/MyMedia.Windows/MyMedia.Windows.csproj --configuration Release
