@@ -63,6 +63,14 @@ private fun MyMediaApp() {
     var selectedTab by remember { mutableStateOf("Pictures") }
     var showAbout by remember { mutableStateOf(false) }
     var openedMedia by remember { mutableStateOf<MediaItem?>(null) }
+    var favorites by remember {
+        mutableStateOf(
+            context.getSharedPreferences("my_media_local", Context.MODE_PRIVATE)
+                .getStringSet("favorites", emptySet())?.toSet() ?: emptySet()
+        )
+    }
+    var selectedSort by remember { mutableStateOf("Newest") }
+    var showSortMenu by remember { mutableStateOf(false) }
 
     fun refresh() {
         media = runCatching { MediaStoreRepository(context).loadMedia() }.getOrDefault(emptyList())
@@ -128,7 +136,7 @@ private fun MyMediaApp() {
             )
             Spacer(Modifier.height(14.dp))
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                listOf("All", "Photos", "Videos", "GIFs").forEach { filter ->
+                listOf("All", "Photos", "Videos", "GIFs", "Favorites").forEach { filter ->
                     FilterChip(
                         selected = selectedFilter == filter,
                         onClick = { selectedFilter = filter },
@@ -150,6 +158,19 @@ private fun MyMediaApp() {
                     }
                 }
                 Spacer(Modifier.weight(1f))
+                Box {
+                    TextButton(onClick = { showSortMenu = true }) {
+                        Text("Sort: $selectedSort", color = Accent)
+                    }
+                    DropdownMenu(expanded = showSortMenu, onDismissRequest = { showSortMenu = false }) {
+                        listOf("Newest", "Oldest", "Name").forEach { sort ->
+                            DropdownMenuItem(
+                                text = { Text(sort) },
+                                onClick = { selectedSort = sort; showSortMenu = false }
+                            )
+                        }
+                    }
+                }
                 Text("${media.size} ITEMS", color = Color.Gray, style = MaterialTheme.typography.labelSmall)
             }
 
@@ -171,10 +192,17 @@ private fun MyMediaApp() {
                         "Photos" -> item.kind == MediaKind.PHOTO
                         "Videos" -> item.kind == MediaKind.VIDEO
                         "GIFs" -> item.kind == MediaKind.GIF
+                        "Favorites" -> item.uri.toString() in favorites
                         else -> true
                     }
                     val queryMatch = query.isBlank() || item.name.contains(query, ignoreCase = true)
                     typeMatch && queryMatch
+                }.let { list ->
+                    when (selectedSort) {
+                        "Oldest" -> list.sortedBy { it.dateAdded }
+                        "Name" -> list.sortedBy { it.name.lowercase(Locale.ROOT) }
+                        else -> list.sortedByDescending { it.dateAdded }
+                    }
                 }
                 if (selectedTab == "Albums") {
                     val albums = filtered.groupBy { it.bucketName ?: "Other" }.toList().sortedBy { it.first.lowercase() }
@@ -220,6 +248,16 @@ private fun MyMediaApp() {
                         }
                         context.startActivity(Intent.createChooser(shareIntent, "Share media"))
                     },
+                    isFavorite = item.uri.toString() in favorites,
+                    onToggleFavorite = {
+                        val key = item.uri.toString()
+                        val updated = favorites.toMutableSet().apply {
+                            if (!add(key)) remove(key)
+                        }
+                        favorites = updated
+                        context.getSharedPreferences("my_media_local", Context.MODE_PRIVATE)
+                            .edit().putStringSet("favorites", updated).apply()
+                    },
                     onOpenExternal = {
                         val viewIntent = Intent(Intent.ACTION_VIEW).apply {
                             setDataAndType(item.uri, item.mimeType.ifBlank { "*/*" })
@@ -258,6 +296,8 @@ private fun MediaViewerDialog(
     item: MediaItem,
     onDismiss: () -> Unit,
     onShare: () -> Unit,
+    isFavorite: Boolean,
+    onToggleFavorite: () -> Unit,
     onOpenExternal: () -> Unit
 ) {
     androidx.compose.ui.window.Dialog(
@@ -275,6 +315,9 @@ private fun MediaViewerDialog(
                 Column(Modifier.weight(1f)) {
                     Text(item.name, color = Paper, maxLines = 1)
                     Text(item.mimeType, color = Color.Gray, style = MaterialTheme.typography.labelSmall)
+                }
+                TextButton(onClick = onToggleFavorite) {
+                    Text(if (isFavorite) "★ Saved" else "☆ Save", color = Accent)
                 }
                 IconButton(onClick = onShare) {
                     Icon(Icons.Default.Share, contentDescription = "Share", tint = Accent)
