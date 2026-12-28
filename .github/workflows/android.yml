@@ -42,7 +42,9 @@ jobs:
           name: my-media-debug
           path: app/build/outputs/apk/debug/app-debug.apk
 
+  # Windows companion work is intentionally paused until Android reaches completion.
   windows-build:
+    if: ${{ false }}
     runs-on: windows-latest
     steps:
       - uses: actions/checkout@v4
