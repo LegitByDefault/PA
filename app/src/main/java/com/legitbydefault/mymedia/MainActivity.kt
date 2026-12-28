@@ -489,34 +489,94 @@ private fun MediaViewerDialog(
                 }
             }
             Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
-                AndroidView(
-                    factory = { context ->
-                        ImageView(context).apply {
-                            scaleType = ImageView.ScaleType.FIT_CENTER
-                            setImageURI(item.uri)
-                        }
-                    },
-                    update = { view ->
-                        if (view.tag != item.uri) {
-                            view.tag = item.uri
-                            view.setImageURI(item.uri)
-                        }
-                    },
-                    modifier = Modifier.fillMaxSize()
-                )
-            }
-            if (item.kind != MediaKind.PHOTO) {
-                Button(onClick = onOpenExternal, modifier = Modifier.fillMaxWidth()) {
-                    Icon(Icons.Default.PlayArrow, contentDescription = null)
-                    Spacer(Modifier.width(8.dp))
-                    Text(if (item.kind == MediaKind.VIDEO) "Play video" else "Open GIF")
+                when (item.kind) {
+                    MediaKind.PHOTO -> AndroidView(
+                        factory = { context ->
+                            ImageView(context).apply {
+                                scaleType = ImageView.ScaleType.FIT_CENTER
+                                setImageURI(item.uri)
+                            }
+                        },
+                        update = { view ->
+                            if (view.tag != item.uri) {
+                                view.tag = item.uri
+                                view.setImageURI(item.uri)
+                            }
+                        },
+                        modifier = Modifier.fillMaxSize()
+                    )
+                    MediaKind.VIDEO -> InAppVideoPlayer(item = item)
+                    MediaKind.GIF -> InAppGifPlayer(item = item)
                 }
-                Text(
-                    "Playback opens in an installed Android viewer. My Media does not send the file anywhere.",
-                    color = Color.Gray,
-                    style = MaterialTheme.typography.labelSmall
-                )
             }
+        }
+    }
+}
+
+@Composable
+private fun InAppVideoPlayer(item: MediaItem) {
+    val context = LocalContext.current
+    val player = remember(item.uri) {
+        ExoPlayer.Builder(context).build().apply {
+            setMediaItem(PlayerMediaItem.fromUri(item.uri))
+            prepare()
+            playWhenReady = true
+        }
+    }
+    DisposableEffect(player) {
+        onDispose {
+            player.pause()
+            player.release()
+        }
+    }
+    AndroidView(
+        factory = { viewContext ->
+            PlayerView(viewContext).apply {
+                useController = true
+                player = this@apply.player
+            }
+        },
+        update = { view -> view.player = player },
+        modifier = Modifier.fillMaxSize()
+    )
+}
+
+@Composable
+private fun InAppGifPlayer(item: MediaItem) {
+    val context = LocalContext.current
+    var drawable by remember(item.uri) { mutableStateOf<AnimatedImageDrawable?>(null) }
+    AndroidView(
+        factory = { viewContext ->
+            ImageView(viewContext).apply {
+                scaleType = ImageView.ScaleType.FIT_CENTER
+                val decoded = runCatching {
+                    val source = ImageDecoder.createSource(viewContext.contentResolver, item.uri)
+                    ImageDecoder.decodeDrawable(source) as? AnimatedImageDrawable
+                }.getOrNull()
+                drawable = decoded
+                setImageDrawable(decoded)
+                decoded?.start()
+            }
+        },
+        update = { view ->
+            if (view.tag != item.uri) {
+                view.tag = item.uri
+                drawable?.stop()
+                val decoded = runCatching {
+                    val source = ImageDecoder.createSource(context.contentResolver, item.uri)
+                    ImageDecoder.decodeDrawable(source) as? AnimatedImageDrawable
+                }.getOrNull()
+                drawable = decoded
+                view.setImageDrawable(decoded)
+                decoded?.start()
+            }
+        },
+        modifier = Modifier.fillMaxSize()
+    )
+    DisposableEffect(item.uri) {
+        onDispose {
+            drawable?.stop()
+            drawable = null
         }
     }
 }
