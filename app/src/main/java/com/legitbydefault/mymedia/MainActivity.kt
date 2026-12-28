@@ -67,7 +67,7 @@ private fun MyMediaApp() {
     var favorites by remember {
         mutableStateOf(
             context.getSharedPreferences("my_media_local", Context.MODE_PRIVATE)
-                .getStringSet("favorites", emptySet())?.toSet() ?: emptySet()
+                .getStringSet("favorites", mutableSetOf<String>())?.toSet() ?: emptySet()
         )
     }
     var selectedSort by remember { mutableStateOf("Newest") }
