@@ -18,8 +18,11 @@ Gradle downloads open-source build dependencies when compiling. Those dependenci
 
 - Kotlin + Jetpack Compose.
 - Local photo/video discovery through MediaStore.
-- File-name search and All / Photos / Videos / GIF filters.
+- File-name search and All / Photos / Videos / GIF / Favorites filters.
 - Album grouping by MediaStore bucket.
+- Full-screen image viewing, system-handler playback for video/GIF, and Android share-sheet support.
+- Locally stored favorites and sorting by newest, oldest, or name.
+- About screen credits Developer: Ragnarok.
 - Dark charcoal interface with the MM mark.
 - Android 10+ permission declarations, including Android 14 selected-media access.
 
@@ -29,8 +32,8 @@ Open the project in Android Studio (JDK 17, Android SDK 35), allow Gradle to res
 
 ## Roadmap
 
-1. Complete permission handling and reliable thumbnail loading, including animated GIF and video previews.
-2. Full-screen photo, GIF, and video viewer; sorting, selection, share, delete, favorites.
+1. Improve thumbnail loading and add in-app animated GIF/video playback.
+2. Add multi-selection, delete, and richer album browsing.
 3. Persistent local index and incremental background scanning.
 4. Bundled on-device visual recognition model and searchable local labels.
 5. Semantic image search using a fully local model.
