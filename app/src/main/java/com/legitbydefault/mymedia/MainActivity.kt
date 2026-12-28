@@ -57,6 +57,7 @@ private fun MyMediaApp() {
     var query by remember { mutableStateOf("") }
     var selectedFilter by remember { mutableStateOf("All") }
     var selectedTab by remember { mutableStateOf("Pictures") }
+    var showAbout by remember { mutableStateOf(false) }
 
     fun refresh() {
         media = runCatching { MediaStoreRepository(context).loadMedia() }.getOrDefault(emptyList())
@@ -97,6 +98,10 @@ private fun MyMediaApp() {
                 Column {
                     Text("My Media", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
                     Text("YOUR LIBRARY · ON THIS DEVICE", style = MaterialTheme.typography.labelSmall, color = Color.LightGray)
+                }
+                Spacer(Modifier.weight(1f))
+                TextButton(onClick = { showAbout = true }) {
+                    Text("About", color = Accent)
                 }
             }
             Spacer(Modifier.height(22.dp))
@@ -197,6 +202,26 @@ private fun MyMediaApp() {
                         }
                     }
                 }
+            }
+            if (showAbout) {
+                AlertDialog(
+                    onDismissRequest = { showAbout = false },
+                    title = { Text("About My Media") },
+                    text = {
+                        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                            Text("Developer", color = Color.LightGray, style = MaterialTheme.typography.labelMedium)
+                            Text("Ragnarok", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+                            Text("Private media gallery. Your library and visual search are designed to stay on this device.")
+                            Text("Version 0.1.0", color = Color.Gray, style = MaterialTheme.typography.labelSmall)
+                        }
+                    },
+                    confirmButton = {
+                        TextButton(onClick = { showAbout = false }) { Text("Close") }
+                    },
+                    containerColor = Panel,
+                    titleContentColor = Paper,
+                    textContentColor = Paper
+                )
             }
         }
     }
