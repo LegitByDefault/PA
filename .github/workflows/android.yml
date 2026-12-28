@@ -6,11 +6,17 @@ on:
     branches: [ main ]
   workflow_dispatch:
 
+concurrency:
+  group: my-media-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
 jobs:
   debug-build:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+      - name: Check local model exporter syntax
+        run: python3 -m py_compile tools/export_tinyclip_onnx.py
       - uses: actions/setup-java@v4
         with:
           distribution: temurin
