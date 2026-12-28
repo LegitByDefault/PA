@@ -295,7 +295,7 @@ private fun MyMediaApp() {
                         if (!path.startsWith(prefix)) return@mapNotNull null
                         val remainder = path.removePrefix(prefix)
                         val next = remainder.substringBefore('/')
-                        if (next.isBlank() || remainder == next) null else "$prefix$next"
+                        if (next.isBlank()) null else "$prefix$next"
                     }.distinct().sortedBy { it.substringAfterLast('/').lowercase(Locale.ROOT) }
                     val folderFiles = filtered.filter {
                         (it.relativePath?.trim('/') ?: "") == currentPath
