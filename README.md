@@ -4,7 +4,8 @@ A private, offline-first Android media gallery by LegitByDefault.
 
 ## Privacy contract
 
-- The app manifest deliberately omits the Android `INTERNET` permission.
+- The merged app manifest explicitly removes Android `INTERNET` and `ACCESS_NETWORK_STATE` permissions, including declarations contributed by libraries.
+- CI inspects the packaged APK and fails if either network permission is present.
 - No accounts, analytics, ads, telemetry, cloud sync, upload, or remote inference.
 - Media discovery and indexing run on-device using Android MediaStore.
 - Visual recognition and semantic search will use bundled local models.
