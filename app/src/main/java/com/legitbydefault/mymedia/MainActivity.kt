@@ -1,0 +1,247 @@
+package com.legitbydefault.mymedia
+
+import android.Manifest
+import android.content.pm.PackageManager
+import android.os.Build
+import android.os.Bundle
+import android.widget.ImageView
+import androidx.activity.ComponentActivity
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.compose.setContent
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
+import androidx.compose.foundation.lazy.grid.items
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Collections
+import androidx.compose.material.icons.filled.Folder
+import androidx.compose.material.icons.filled.Search
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.viewinterop.AndroidView
+import androidx.core.content.ContextCompat
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
+
+private val Ink = Color(0xFF101114)
+private val Panel = Color(0xFF1B1D22)
+private val Accent = Color(0xFF83A9FF)
+private val Paper = Color(0xFFF4F5F7)
+
+class MainActivity : ComponentActivity() {
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        window.statusBarColor = android.graphics.Color.rgb(16, 17, 20)
+        window.navigationBarColor = android.graphics.Color.rgb(16, 17, 20)
+        setContent { MyMediaApp() }
+    }
+}
+
+@Composable
+private fun MyMediaApp() {
+    val context = LocalContext.current
+    var media by remember { mutableStateOf<List<MediaItem>>(emptyList()) }
+    var granted by remember { mutableStateOf(hasMediaPermission()) }
+    var query by remember { mutableStateOf("") }
+    var selectedFilter by remember { mutableStateOf("All") }
+    var selectedTab by remember { mutableStateOf("Pictures") }
+
+    fun refresh() {
+        media = runCatching { MediaStoreRepository(context).loadMedia() }.getOrDefault(emptyList())
+    }
+
+    val permissions = rememberLauncherForActivityResult(
+        ActivityResultContracts.RequestMultiplePermissions()
+    ) {
+        granted = hasMediaPermission()
+        if (granted) refresh()
+    }
+
+    LaunchedEffect(granted) {
+        if (granted) refresh()
+    }
+
+    MaterialTheme(
+        colorScheme = darkColorScheme(
+            background = Ink,
+            surface = Panel,
+            primary = Accent,
+            onBackground = Paper,
+            onSurface = Paper
+        )
+    ) {
+        Column(
+            Modifier.fillMaxSize().background(Ink).padding(horizontal = 16.dp)
+        ) {
+            Spacer(Modifier.height(18.dp))
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Box(
+                    Modifier.size(42.dp).background(Accent, RoundedCornerShape(12.dp)),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Text("MM", color = Ink, fontWeight = FontWeight.Black)
+                }
+                Spacer(Modifier.width(12.dp))
+                Column {
+                    Text("My Media", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
+                    Text("YOUR LIBRARY · ON THIS DEVICE", style = MaterialTheme.typography.labelSmall, color = Color.LightGray)
+                }
+            }
+            Spacer(Modifier.height(22.dp))
+            OutlinedTextField(
+                value = query,
+                onValueChange = { query = it },
+                modifier = Modifier.fillMaxWidth(),
+                placeholder = { Text("Search files and indexed content") },
+                leadingIcon = { Icon(Icons.Default.Search, contentDescription = null) },
+                singleLine = true,
+                shape = RoundedCornerShape(14.dp),
+                colors = OutlinedTextFieldDefaults.colors(
+                    focusedBorderColor = Accent,
+                    unfocusedBorderColor = Color(0xFF41434A),
+                    focusedTextColor = Paper,
+                    unfocusedTextColor = Paper,
+                    cursorColor = Accent
+                )
+            )
+            Spacer(Modifier.height(14.dp))
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                listOf("All", "Photos", "Videos", "GIFs").forEach { filter ->
+                    FilterChip(
+                        selected = selectedFilter == filter,
+                        onClick = { selectedFilter = filter },
+                        label = { Text(filter) }
+                    )
+                }
+            }
+            Spacer(Modifier.height(12.dp))
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                listOf("Pictures", "Albums").forEach { tab ->
+                    TextButton(onClick = { selectedTab = tab }) {
+                        Icon(
+                            if (tab == "Pictures") Icons.Default.Collections else Icons.Default.Folder,
+                            contentDescription = null,
+                            tint = if (selectedTab == tab) Accent else Color.Gray
+                        )
+                        Spacer(Modifier.width(6.dp))
+                        Text(tab, color = if (selectedTab == tab) Accent else Color.Gray)
+                    }
+                }
+                Spacer(Modifier.weight(1f))
+                Text("${media.size} ITEMS", color = Color.Gray, style = MaterialTheme.typography.labelSmall)
+            }
+
+            if (!granted) {
+                Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                        Text("Your library is waiting", style = MaterialTheme.typography.titleLarge)
+                        Spacer(Modifier.height(8.dp))
+                        Text("Allow access to photos and videos stored on this device.", color = Color.LightGray)
+                        Spacer(Modifier.height(16.dp))
+                        Button(onClick = { permissions.launch(requiredPermissions()) }) {
+                            Text("Allow media access")
+                        }
+                    }
+                }
+            } else {
+                val filtered = media.filter { item ->
+                    val typeMatch = when (selectedFilter) {
+                        "Photos" -> item.kind == MediaKind.PHOTO
+                        "Videos" -> item.kind == MediaKind.VIDEO
+                        "GIFs" -> item.kind == MediaKind.GIF
+                        else -> true
+                    }
+                    val queryMatch = query.isBlank() || item.name.contains(query, ignoreCase = true)
+                    typeMatch && queryMatch
+                }
+                if (selectedTab == "Albums") {
+                    val albums = filtered.groupBy { it.bucketName ?: "Other" }.toList().sortedBy { it.first.lowercase() }
+                    LazyVerticalGrid(
+                        columns = GridCells.Fixed(2),
+                        contentPadding = PaddingValues(bottom = 24.dp),
+                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                        verticalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        items(albums, key = { it.first }) { (name, items) ->
+                            Column(Modifier.fillMaxWidth().background(Panel, RoundedCornerShape(14.dp)).padding(12.dp)) {
+                                Text(name, fontWeight = FontWeight.SemiBold)
+                                Text("${items.size} items", color = Color.Gray, style = MaterialTheme.typography.labelSmall)
+                            }
+                        }
+                    }
+                } else if (filtered.isEmpty()) {
+                    Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                        Text(if (media.isEmpty()) "No media found on this device." else "No matching files.", color = Color.Gray)
+                    }
+                } else {
+                    LazyVerticalGrid(
+                        columns = GridCells.Adaptive(minSize = 112.dp),
+                        contentPadding = PaddingValues(bottom = 24.dp),
+                        horizontalArrangement = Arrangement.spacedBy(4.dp),
+                        verticalArrangement = Arrangement.spacedBy(4.dp)
+                    ) {
+                        items(filtered, key = { it.uri.toString() }) { item ->
+                            MediaThumbnail(item)
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun MediaThumbnail(item: MediaItem) {
+    Box(
+        Modifier.aspectRatio(1f).background(Panel, RoundedCornerShape(4.dp)),
+        contentAlignment = Alignment.Center
+    ) {
+        AndroidView(
+            factory = { context ->
+                ImageView(context).apply {
+                    scaleType = ImageView.ScaleType.CENTER_CROP
+                    setImageURI(item.uri)
+                }
+            },
+            update = { view -> if (view.tag != item.uri) {
+                view.tag = item.uri
+                view.setImageURI(item.uri)
+            } },
+            modifier = Modifier.fillMaxSize()
+        )
+        if (item.kind != MediaKind.PHOTO) {
+            Text(
+                if (item.kind == MediaKind.VIDEO) "VIDEO" else "GIF",
+                modifier = Modifier.align(Alignment.BottomEnd).padding(5.dp)
+                    .background(Color.Black.copy(alpha = .72f), RoundedCornerShape(4.dp)).padding(horizontal = 6.dp, vertical = 3.dp),
+                color = Color.White,
+                style = MaterialTheme.typography.labelSmall
+            )
+        }
+    }
+}
+
+private fun ComponentActivity.hasMediaPermission(): Boolean {
+    val image = ContextCompat.checkSelfPermission(this, Manifest.permission.READ_MEDIA_IMAGES) == PackageManager.PERMISSION_GRANTED
+    val video = ContextCompat.checkSelfPermission(this, Manifest.permission.READ_MEDIA_VIDEO) == PackageManager.PERMISSION_GRANTED
+    val selected = Build.VERSION.SDK_INT >= 34 &&
+        ContextCompat.checkSelfPermission(this, Manifest.permission.READ_MEDIA_VISUAL_USER_SELECTED) == PackageManager.PERMISSION_GRANTED
+    return image || video || selected
+}
+
+private fun requiredPermissions(): Array<String> = buildList {
+    add(Manifest.permission.READ_MEDIA_IMAGES)
+    add(Manifest.permission.READ_MEDIA_VIDEO)
+    if (Build.VERSION.SDK_INT >= 34) add(Manifest.permission.READ_MEDIA_VISUAL_USER_SELECTED)
+}.toTypedArray()
