@@ -19,7 +19,7 @@ from transformers import AutoTokenizer, CLIPModel, CLIPProcessor
 
 MODEL_ID = "wkcn/TinyCLIP-ViT-39M-16-Text-19M-YFCC15M"
 # Pin the model snapshot so upstream changes cannot silently alter exports.
-MODEL_REVISION = "c283bc6"
+MODEL_REVISION = "c283bc6e4a503c2c0723d2921ec0251b74433861"
 
 
 class ImageEncoder(torch.nn.Module):
