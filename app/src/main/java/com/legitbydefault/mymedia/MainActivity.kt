@@ -6,6 +6,8 @@ import android.content.Intent
 import android.content.pm.PackageManager
 import android.os.Build
 import android.os.Bundle
+import android.graphics.drawable.AnimatedImageDrawable
+import android.graphics.ImageDecoder
 import android.widget.ImageView
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -13,6 +15,8 @@ import androidx.activity.compose.setContent
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.layout.*
@@ -37,6 +41,10 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.core.content.ContextCompat
+import androidx.media3.common.MediaItem as PlayerMediaItem
+import androidx.media3.common.Player
+import androidx.media3.exoplayer.ExoPlayer
+import androidx.media3.ui.PlayerView
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -64,6 +72,25 @@ private fun MyMediaApp() {
     var selectedFilter by remember { mutableStateOf("All") }
     var selectedTab by remember { mutableStateOf("Pictures") }
     var showAbout by remember { mutableStateOf(false) }
+    var showSettings by remember { mutableStateOf(false) }
+    var previewEnabled by remember {
+        mutableStateOf(context.getSharedPreferences("my_media_local", Context.MODE_PRIVATE).getBoolean("press_preview_enabled", true))
+    }
+    var previewItem by remember { mutableStateOf<MediaItem?>(null) }
+    val previewPlayer = remember { ExoPlayer.Builder(context).build().apply { repeatMode = Player.REPEAT_MODE_ONE } }
+    DisposableEffect(previewPlayer) { onDispose { previewPlayer.release() } }
+    LaunchedEffect(previewItem?.uri, previewItem?.kind, previewEnabled) {
+        val item = previewItem
+        if (!previewEnabled || item?.kind != MediaKind.VIDEO) {
+            previewPlayer.pause()
+            previewPlayer.clearMediaItems()
+        } else {
+            previewPlayer.setMediaItem(PlayerMediaItem.fromUri(item.uri))
+            previewPlayer.prepare()
+            previewPlayer.playWhenReady = true
+        }
+    }
+    LaunchedEffect(previewEnabled) { if (!previewEnabled) previewItem = null }
     var openedMedia by remember { mutableStateOf<MediaItem?>(null) }
     var favorites by remember {
         mutableStateOf(
@@ -115,6 +142,9 @@ private fun MyMediaApp() {
                     Text("YOUR LIBRARY · ON THIS DEVICE", style = MaterialTheme.typography.labelSmall, color = Color.LightGray)
                 }
                 Spacer(Modifier.weight(1f))
+                TextButton(onClick = { showSettings = true }) {
+                    Text("Settings", color = Accent)
+                }
                 TextButton(onClick = { showAbout = true }) {
                     Text("About", color = Accent)
                 }
@@ -236,7 +266,15 @@ private fun MyMediaApp() {
                         verticalArrangement = Arrangement.spacedBy(4.dp)
                     ) {
                         items(filtered, key = { it.uri.toString() }) { item ->
-                            MediaThumbnail(item, onClick = { openedMedia = item })
+                            MediaThumbnail(
+                                item = item,
+                                isPreviewing = previewItem?.uri == item.uri,
+                                previewPlayer = previewPlayer,
+                                onClick = { openedMedia = item },
+                                onLongPress = {
+                                    if (previewEnabled && item.kind != MediaKind.PHOTO) previewItem = item
+                                }
+                            )
                         }
                     }
                 }
@@ -270,6 +308,32 @@ private fun MyMediaApp() {
                         }
                         context.startActivity(viewIntent)
                     }
+                )
+            }
+            if (showSettings) {
+                AlertDialog(
+                    onDismissRequest = { showSettings = false },
+                    title = { Text("Settings") },
+                    text = {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Column(Modifier.weight(1f)) {
+                                Text("Press-and-preview", fontWeight = FontWeight.SemiBold)
+                                Text("Touch and hold a GIF or video to play it in the grid. Playback continues after you release. Selecting another preview stops the previous one.", color = Color.LightGray, style = MaterialTheme.typography.bodySmall)
+                            }
+                            Switch(
+                                checked = previewEnabled,
+                                onCheckedChange = { enabled ->
+                                    previewEnabled = enabled
+                                    context.getSharedPreferences("my_media_local", Context.MODE_PRIVATE)
+                                        .edit().putBoolean("press_preview_enabled", enabled).apply()
+                                }
+                            )
+                        }
+                    },
+                    confirmButton = { TextButton(onClick = { showSettings = false }) { Text("Close") } },
+                    containerColor = Panel,
+                    titleContentColor = Paper,
+                    textContentColor = Paper
                 )
             }
             if (showAbout) {
@@ -361,26 +425,63 @@ private fun MediaViewerDialog(
     }
 }
 
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
-private fun MediaThumbnail(item: MediaItem, onClick: () -> Unit) {
+private fun MediaThumbnail(
+    item: MediaItem,
+    isPreviewing: Boolean,
+    previewPlayer: ExoPlayer,
+    onClick: () -> Unit,
+    onLongPress: () -> Unit
+) {
     Box(
-        Modifier.aspectRatio(1f).background(Panel, RoundedCornerShape(4.dp)).clickable(onClick = onClick),
+        Modifier.aspectRatio(1f)
+            .background(Panel, RoundedCornerShape(4.dp))
+            .combinedClickable(onClick = onClick, onLongClick = onLongPress),
         contentAlignment = Alignment.Center
     ) {
-        AndroidView(
-            factory = { context ->
-                ImageView(context).apply {
-                    scaleType = ImageView.ScaleType.CENTER_CROP
-                    setImageURI(item.uri)
-                }
-            },
-            update = { view -> if (view.tag != item.uri) {
-                view.tag = item.uri
-                view.setImageURI(item.uri)
-            } },
-            modifier = Modifier.fillMaxSize()
-        )
-        if (item.kind != MediaKind.PHOTO) {
+        if (isPreviewing && item.kind == MediaKind.VIDEO) {
+            AndroidView(
+                factory = { context ->
+                    PlayerView(context).apply {
+                        useController = false
+                        player = previewPlayer
+                    }
+                },
+                update = { it.player = previewPlayer },
+                modifier = Modifier.fillMaxSize()
+            )
+        } else if (isPreviewing && item.kind == MediaKind.GIF) {
+            AndroidView(
+                factory = { context ->
+                    ImageView(context).apply {
+                        scaleType = ImageView.ScaleType.CENTER_CROP
+                        runCatching {
+                            val source = ImageDecoder.createSource(context.contentResolver, item.uri)
+                            val drawable = ImageDecoder.decodeDrawable(source)
+                            setImageDrawable(drawable)
+                            (drawable as? AnimatedImageDrawable)?.start()
+                        }.onFailure { setImageURI(item.uri) }
+                    }
+                },
+                modifier = Modifier.fillMaxSize()
+            )
+        } else {
+            AndroidView(
+                factory = { context ->
+                    ImageView(context).apply {
+                        scaleType = ImageView.ScaleType.CENTER_CROP
+                        setImageURI(item.uri)
+                    }
+                },
+                update = { view -> if (view.tag != item.uri) {
+                    view.tag = item.uri
+                    view.setImageURI(item.uri)
+                } },
+                modifier = Modifier.fillMaxSize()
+            )
+        }
+        if (item.kind != MediaKind.PHOTO && !isPreviewing) {
             Text(
                 if (item.kind == MediaKind.VIDEO) "VIDEO" else "GIF",
                 modifier = Modifier.align(Alignment.BottomEnd).padding(5.dp)
