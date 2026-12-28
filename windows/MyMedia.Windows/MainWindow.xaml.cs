@@ -142,11 +142,11 @@ public partial class MainWindow : Window
 
     private async void AddFolder_Click(object sender, RoutedEventArgs e)
     {
-        using var picker = new System.Windows.Forms.FolderBrowserDialog { Description = "Choose a folder containing media", UseDescriptionForTitle = true };
-        if (picker.ShowDialog() != System.Windows.Forms.DialogResult.OK) return;
-        if (!_settings.LibraryFolders.Contains(picker.SelectedPath, StringComparer.OrdinalIgnoreCase))
+        var picker = new Microsoft.Win32.OpenFolderDialog { Title = "Choose a folder containing media", Multiselect = false };
+        if (picker.ShowDialog(this) != true) return;
+        if (!_settings.LibraryFolders.Contains(picker.FolderName, StringComparer.OrdinalIgnoreCase))
         {
-            _settings.LibraryFolders.Add(picker.SelectedPath);
+            _settings.LibraryFolders.Add(picker.FolderName);
             _settingsService.Save(_settings);
         }
         await ScanAsync();
