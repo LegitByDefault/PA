@@ -1,0 +1,88 @@
+# Semantic visual-search acceptance plan
+
+Do not approve a model based only on ImageNet classification accuracy. My Media needs text-to-media retrieval quality on ordinary personal-library content.
+
+## Test corpus
+
+Build a local, license-cleared test corpus with:
+- 100-300 varied still images;
+- short videos with identifiable events and objects at different points in the clip;
+- animated GIFs with motion and multiple frames;
+- distractors that share one query concept but not the full description.
+
+Use public-domain or explicitly licensed assets only. Do not upload private user media or test embeddings to a remote service. Keep corpus labels and relevance judgments local to the test harness.
+
+## Query set
+
+Include single-concept, attribute, scene, action, and compositional queries:
+- "red motorcycle"
+- "truck on grass"
+- "red motorcycle beside a truck in grass"
+- "dog running through snow"
+- "person wearing a yellow jacket near a lake"
+- "blue car at night"
+- "sunset over mountains"
+- "a boat tied to a wooden dock"
+- "close-up of a black cat"
+- "someone opening a door"
+
+Include variants with reordered terms, natural phrasing, synonyms, and partial matches. The exact example wording is illustrative; measure whether the model finds the correct visual content, not whether it memorizes these phrases.
+
+## Relevance judgments
+
+For each query, label each corpus item:
+- 3 = all major concepts and attributes match;
+- 2 = strong partial match (for example, right object and scene, but wrong color);
+- 1 = weak partial match (one meaningful concept);
+- 0 = irrelevant.
+
+Evaluate photos, GIFs, and videos separately as well as together.
+
+## Metrics and acceptance gates
+
+Report:
+- Precision@5 and Precision@10;
+- Recall@10;
+- nDCG@10 using graded relevance;
+- per-media-type metrics;
+- query latency after indexing;
+- image indexing throughput and peak memory;
+- model cold-start time and APK/install size.
+
+Do not pick the model by one aggregate score alone. Review failures by query type, especially color/object binding, multiple-object composition, background/scenery, actions, and videos/GIFs.
+
+Suggested initial quality gates (to be confirmed after baseline runs):
+- nDCG@10 >= 0.70 overall on the curated corpus;
+- Precision@5 >= 0.70 overall;
+- no media type below 0.55 nDCG@10;
+- no more than 2x performance difference between CPU-only devices in the target support range without a clear UI indication or adaptive indexing strategy.
+
+These are provisional targets, not measured results.
+
+## Search behavior
+
+- Search should use the full phrase as a semantic query, not split it into mandatory filename tokens.
+- Rank results by text/image embedding similarity; allow partial relevance instead of requiring every word to match.
+- Combine all query concepts, but test whether one irrelevant adjective can suppress otherwise strong results.
+- Use a relevance threshold only after calibration; never hide all plausible results because an arbitrary threshold is too high.
+- Filename matching may be a secondary ranking signal and must not override strong visual matches.
+- Results should include all indexed media types unless the user applies a type filter.
+- Keep the gallery grid and album/folder navigation intact while showing semantic results.
+- Display an indexing state and explain that new/changed files may need indexing before semantic search can find them.
+
+## Video and GIF indexing
+
+- For GIFs, sample a small set of frames across the animation duration, deduplicate near-identical frames, and aggregate frame similarity.
+- For videos, sample representative frames across duration, with additional sampling around scene changes where feasible.
+- Store per-item frame embeddings or a pooled embedding that preserves short-lived visual content.
+- Test queries where the matching event appears only near the beginning, middle, or end.
+- Never index video audio as a substitute for visual content unless a separate, explicit audio-search feature is later designed.
+
+## Privacy and reliability checks
+
+- Run tests with airplane mode enabled after installation and model packaging.
+- Verify there is no runtime model download, remote inference, telemetry, or network permission in the final APK.
+- Verify indexing resumes after app termination and does not repeatedly encode unchanged files.
+- Verify deleted/moved media is removed or refreshed in the index.
+- Verify partial media permissions and revoked folder grants are handled without crashes.
+- Measure battery and thermal impact during large-library indexing; make indexing resumable and user-controllable.
