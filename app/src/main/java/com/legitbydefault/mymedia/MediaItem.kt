@@ -12,5 +12,6 @@ data class MediaItem(
     val dateAdded: Long,
     val bucketId: String?,
     val bucketName: String?,
+    val relativePath: String?,
     val kind: MediaKind
 )
