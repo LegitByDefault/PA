@@ -52,3 +52,10 @@ jobs:
           dotnet-version: '8.0.x'
       - name: Build Windows 11 app
         run: dotnet build windows/MyMedia.Windows/MyMedia.Windows.csproj --configuration Release
+      - name: Publish self-contained Windows 11 app
+        run: dotnet publish windows/MyMedia.Windows/MyMedia.Windows.csproj --configuration Release --runtime win-x64 --self-contained true -p:PublishSingleFile=true -o artifacts/MyMedia-Windows-x64
+      - name: Upload Windows 11 app
+        uses: actions/upload-artifact@v4
+        with:
+          name: my-media-windows-11-x64
+          path: artifacts/MyMedia-Windows-x64/
