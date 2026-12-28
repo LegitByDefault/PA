@@ -2,6 +2,7 @@ package com.legitbydefault.mymedia
 
 import android.Manifest
 import android.content.Context
+import android.content.Intent
 import android.content.pm.PackageManager
 import android.os.Build
 import android.os.Bundle
@@ -21,6 +22,9 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Collections
 import androidx.compose.material.icons.filled.Folder
 import androidx.compose.material.icons.filled.Search
+import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.Share
+import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -58,6 +62,7 @@ private fun MyMediaApp() {
     var selectedFilter by remember { mutableStateOf("All") }
     var selectedTab by remember { mutableStateOf("Pictures") }
     var showAbout by remember { mutableStateOf(false) }
+    var openedMedia by remember { mutableStateOf<MediaItem?>(null) }
 
     fun refresh() {
         media = runCatching { MediaStoreRepository(context).loadMedia() }.getOrDefault(emptyList())
@@ -198,10 +203,31 @@ private fun MyMediaApp() {
                         verticalArrangement = Arrangement.spacedBy(4.dp)
                     ) {
                         items(filtered, key = { it.uri.toString() }) { item ->
-                            MediaThumbnail(item)
+                            MediaThumbnail(item, onClick = { openedMedia = item })
                         }
                     }
                 }
+            }
+            openedMedia?.let { item ->
+                MediaViewerDialog(
+                    item = item,
+                    onDismiss = { openedMedia = null },
+                    onShare = {
+                        val shareIntent = Intent(Intent.ACTION_SEND).apply {
+                            type = item.mimeType.ifBlank { "*/*" }
+                            putExtra(Intent.EXTRA_STREAM, item.uri)
+                            addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                        }
+                        context.startActivity(Intent.createChooser(shareIntent, "Share media"))
+                    },
+                    onOpenExternal = {
+                        val viewIntent = Intent(Intent.ACTION_VIEW).apply {
+                            setDataAndType(item.uri, item.mimeType.ifBlank { "*/*" })
+                            addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                        }
+                        context.startActivity(viewIntent)
+                    }
+                )
             }
             if (showAbout) {
                 AlertDialog(
@@ -228,9 +254,69 @@ private fun MyMediaApp() {
 }
 
 @Composable
-private fun MediaThumbnail(item: MediaItem) {
+private fun MediaViewerDialog(
+    item: MediaItem,
+    onDismiss: () -> Unit,
+    onShare: () -> Unit,
+    onOpenExternal: () -> Unit
+) {
+    androidx.compose.ui.window.Dialog(
+        onDismissRequest = onDismiss,
+        properties = androidx.compose.ui.window.DialogProperties(usePlatformDefaultWidth = false)
+    ) {
+        Column(
+            Modifier.fillMaxSize().background(Ink).padding(12.dp),
+            horizontalAlignment = Alignment.CenterHorizontally
+        ) {
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                IconButton(onClick = onDismiss) {
+                    Icon(Icons.Default.Close, contentDescription = "Close", tint = Paper)
+                }
+                Column(Modifier.weight(1f)) {
+                    Text(item.name, color = Paper, maxLines = 1)
+                    Text(item.mimeType, color = Color.Gray, style = MaterialTheme.typography.labelSmall)
+                }
+                IconButton(onClick = onShare) {
+                    Icon(Icons.Default.Share, contentDescription = "Share", tint = Accent)
+                }
+            }
+            Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
+                AndroidView(
+                    factory = { context ->
+                        ImageView(context).apply {
+                            scaleType = ImageView.ScaleType.FIT_CENTER
+                            setImageURI(item.uri)
+                        }
+                    },
+                    update = { view ->
+                        if (view.tag != item.uri) {
+                            view.tag = item.uri
+                            view.setImageURI(item.uri)
+                        }
+                    },
+                    modifier = Modifier.fillMaxSize()
+                )
+            }
+            if (item.kind != MediaKind.PHOTO) {
+                Button(onClick = onOpenExternal, modifier = Modifier.fillMaxWidth()) {
+                    Icon(Icons.Default.PlayArrow, contentDescription = null)
+                    Spacer(Modifier.width(8.dp))
+                    Text(if (item.kind == MediaKind.VIDEO) "Play video" else "Open GIF")
+                }
+                Text(
+                    "Playback opens in an installed Android viewer. My Media does not send the file anywhere.",
+                    color = Color.Gray,
+                    style = MaterialTheme.typography.labelSmall
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun MediaThumbnail(item: MediaItem, onClick: () -> Unit) {
     Box(
-        Modifier.aspectRatio(1f).background(Panel, RoundedCornerShape(4.dp)),
+        Modifier.aspectRatio(1f).background(Panel, RoundedCornerShape(4.dp)).clickable(onClick = onClick),
         contentAlignment = Alignment.Center
     ) {
         AndroidView(
