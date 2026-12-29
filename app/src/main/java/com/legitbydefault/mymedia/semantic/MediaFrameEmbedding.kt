@@ -74,10 +74,16 @@ internal object MediaFrameEmbedding {
                 listOf(0L, durationUs / 2L, max(0L, durationUs - 1L)).distinct()
             } else listOf(0L)
             positions.mapNotNull { position ->
-                runCatching {
+                try {
                     retriever.getFrameAtTime(position, MediaMetadataRetriever.OPTION_CLOSEST_SYNC)
-                }.getOrNull()
+                } catch (error: SecurityException) {
+                    throw error
+                } catch (_: Exception) {
+                    null
+                }
             }
+        } catch (error: SecurityException) {
+            throw error
         } catch (_: Exception) {
             emptyList()
         } finally {
@@ -85,16 +91,22 @@ internal object MediaFrameEmbedding {
         }
     }
 
-    private fun decodeBitmap(context: Context, uri: Uri): Bitmap? = runCatching {
-        val source = ImageDecoder.createSource(context.contentResolver, uri)
-        ImageDecoder.decodeBitmap(source) { decoder, info, _ ->
-            val width = info.size.width
-            val height = info.size.height
-            val scale = minOf(1.0, MAX_DECODED_SIDE.toDouble() / max(width, height))
-            val targetWidth = (width * scale).roundToInt().coerceAtLeast(1)
-            val targetHeight = (height * scale).roundToInt().coerceAtLeast(1)
-            decoder.setTargetSize(targetWidth, targetHeight)
-            decoder.allocator = ImageDecoder.ALLOCATOR_SOFTWARE
+    private fun decodeBitmap(context: Context, uri: Uri): Bitmap? {
+        return try {
+            val source = ImageDecoder.createSource(context.contentResolver, uri)
+            ImageDecoder.decodeBitmap(source) { decoder, info, _ ->
+                val width = info.size.width
+                val height = info.size.height
+                val scale = minOf(1.0, MAX_DECODED_SIDE.toDouble() / max(width, height))
+                val targetWidth = (width * scale).roundToInt().coerceAtLeast(1)
+                val targetHeight = (height * scale).roundToInt().coerceAtLeast(1)
+                decoder.setTargetSize(targetWidth, targetHeight)
+                decoder.allocator = ImageDecoder.ALLOCATOR_SOFTWARE
+            }
+        } catch (error: SecurityException) {
+            throw error
+        } catch (_: Exception) {
+            null
         }
-    }.getOrNull()
+    }
 }

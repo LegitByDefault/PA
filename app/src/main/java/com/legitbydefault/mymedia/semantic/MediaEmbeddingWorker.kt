@@ -41,6 +41,8 @@ class MediaEmbeddingWorker(
                 val embedding = withContext(Dispatchers.IO) {
                     try {
                         MediaFrameEmbedding.encode(applicationContext, encoder, item)
+                    } catch (error: SecurityException) {
+                        throw error
                     } catch (_: Exception) {
                         null
                     }

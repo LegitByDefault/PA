@@ -48,6 +48,19 @@ class MediaIndexDatabaseTest {
             assertEquals(uri, hits.single().item.uri)
             assertEquals(1, database.stats().indexedEmbeddingCount)
 
+            assertEquals(1, database.pendingEmbeddingItems("newer-model").size)
+            assertEquals(1, database.stats().awaitingEmbeddingCount)
+            assertTrue(database.searchEmbeddings(floatArrayOf(1f, 0f, 0f), MODEL_KEY).isEmpty())
+            assertTrue(
+                database.storeEmbedding(
+                    uri.toString(),
+                    original.dateModified,
+                    original.sizeBytes,
+                    MODEL_KEY,
+                    floatArrayOf(1f, 0f, 0f)
+                )
+            )
+
             val changed = original.copy(name = "blue-car.jpg", dateModified = 201L, sizeBytes = 301L)
             assertTrue(database.sync(listOf(changed), removeMissing = false, scanStartedAt = 2_000L))
             assertTrue(database.searchEmbeddings(floatArrayOf(1f, 0f, 0f), MODEL_KEY).isEmpty())
@@ -63,6 +76,9 @@ class MediaIndexDatabaseTest {
             )
             assertEquals(1, database.stats().failedEmbeddingCount)
             assertTrue(database.pendingEmbeddingItems(MODEL_KEY).isEmpty())
+            assertEquals(1, database.retryFailedEmbeddings())
+            assertEquals(0, database.stats().failedEmbeddingCount)
+            assertEquals(1, database.pendingEmbeddingItems(MODEL_KEY).size)
 
             assertFalse(database.sync(listOf(original), removeMissing = false, scanStartedAt = 1_500L))
         } finally {

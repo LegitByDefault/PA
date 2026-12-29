@@ -150,11 +150,22 @@ class MediaIndexDatabase(context: Context) :
             "media_id", "uri", "display_name", "mime_type", "date_added",
             "bucket_id", "bucket_name", "relative_path", "kind", "date_modified", "size_bytes"
         )
-        return readableDatabase.query(
+        val db = writableDatabase
+        val outdated = ContentValues().apply {
+            putNull("embedding")
+            put("embedding_status", "pending")
+        }
+        db.update(
+            "media_index",
+            outdated,
+            "embedding_model IS NULL OR embedding_model != ?",
+            arrayOf(modelId)
+        )
+        return db.query(
             "media_index",
             columns,
-            "embedding_status = ? OR embedding_model IS NULL OR embedding_model != ?",
-            arrayOf("pending", modelId),
+            "embedding_status = ?",
+            arrayOf("pending"),
             null,
             null,
             "date_added DESC",
@@ -221,6 +232,20 @@ class MediaIndexDatabase(context: Context) :
             "uri = ? AND date_modified = ? AND size_bytes = ?",
             arrayOf(uri, dateModified.toString(), sizeBytes.toString())
         ) > 0
+    }
+
+    fun retryFailedEmbeddings(): Int {
+        val values = ContentValues().apply {
+            putNull("embedding")
+            putNull("embedding_model")
+            put("embedding_status", "pending")
+        }
+        return writableDatabase.update(
+            "media_index",
+            values,
+            "embedding_status = ?",
+            arrayOf("failed")
+        )
     }
 
     fun searchEmbeddings(

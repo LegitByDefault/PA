@@ -161,6 +161,21 @@ private fun MyMediaApp() {
         }
     }
 
+    fun retryFailedEmbeddings() {
+        scope.launch {
+            withContext(Dispatchers.IO) {
+                val database = MediaIndexDatabase(context)
+                try {
+                    database.retryFailedEmbeddings()
+                } finally {
+                    database.close()
+                }
+            }
+            MediaEmbeddingWorker.enqueue(context)
+            refreshIndexStats()
+        }
+    }
+
     fun runVisualSearch() {
         val searchText = query.trim()
         if (searchText.isBlank() || isVisualSearching) return
@@ -430,6 +445,7 @@ private fun MyMediaApp() {
                 onChooseDestination = { destinationFolderPicker.launch(destinationTreeUri?.let(Uri::parse)) },
                 localIndexStats = localIndexStats,
                 onIndexNow = { MediaEmbeddingWorker.enqueue(context) },
+                onRetryFailed = { retryFailedEmbeddings() },
                 onRefreshStats = { refreshIndexStats() },
                 onClearDestination = {
                     destinationTreeUri?.let { raw ->
@@ -536,7 +552,13 @@ private fun MyMediaApp() {
             } else if (visualSearchMode && query.isNotBlank() && visualResults == null && !isVisualSearching) {
                 Text("Enter a description, then tap Search contents. Results include only media already indexed.", color = Color.LightGray, style = MaterialTheme.typography.bodySmall)
             } else if (visualSearchMode && visualResults != null) {
-                Text("${visualResults!!.size} visual matches", color = Color.LightGray, style = MaterialTheme.typography.bodySmall)
+                val resultCount = visualResults!!.size
+                val statusText = when {
+                    resultCount > 0 -> "$resultCount visual matches"
+                    localIndexStats.indexedEmbeddingCount == 0 -> "No visual embeddings are ready. Open Settings and tap Index now."
+                    else -> "No close visual matches. Try a broader description."
+                }
+                Text(statusText, color = Color.LightGray, style = MaterialTheme.typography.bodySmall)
             }
             Spacer(Modifier.height(10.dp))
             Row(
@@ -987,6 +1009,7 @@ private fun SettingsPage(
     onClearDestination: () -> Unit,
     localIndexStats: MediaIndexStats,
     onIndexNow: () -> Unit,
+    onRetryFailed: () -> Unit,
     onRefreshStats: () -> Unit,
     onBack: () -> Unit
 ) {
@@ -999,7 +1022,11 @@ private fun SettingsPage(
             it.state == WorkInfo.State.RUNNING ||
             it.state == WorkInfo.State.BLOCKED
     }
+    val runningWork = workInfos.firstOrNull { it.state == WorkInfo.State.RUNNING }
+    val batchCompleted = runningWork?.progress?.getInt("processed", 0) ?: 0
+    val batchSize = runningWork?.progress?.getInt("batch_size", 0) ?: 0
     var wasIndexing by remember { mutableStateOf(false) }
+    LaunchedEffect(Unit) { onRefreshStats() }
     LaunchedEffect(isIndexing) {
         if (wasIndexing && !isIndexing) onRefreshStats()
         wasIndexing = isIndexing
@@ -1040,9 +1067,23 @@ private fun SettingsPage(
             Text("${localIndexStats.failedEmbeddingCount} items skipped by the embedding engine", color = Color.LightGray, style = MaterialTheme.typography.bodySmall)
             Text(if (localIndexStats.lastScanAt > 0L) "Last scan: " + SimpleDateFormat("MMM d, yyyy h:mm a", Locale.getDefault()).format(Date(localIndexStats.lastScanAt)) else "No completed local scan yet.", color = Color.LightGray, style = MaterialTheme.typography.bodySmall)
             Text(if (isIndexing) "Visual indexing is queued or running." else "Visual indexing is idle.", color = if (isIndexing) Accent else Color.LightGray, style = MaterialTheme.typography.bodySmall)
-            if (isIndexing) LinearProgressIndicator(modifier = Modifier.fillMaxWidth(), color = Accent)
+            if (isIndexing) {
+                if (batchSize > 0) {
+                    LinearProgressIndicator(
+                        progress = (batchCompleted.toFloat() / batchSize).coerceIn(0f, 1f),
+                        modifier = Modifier.fillMaxWidth(),
+                        color = Accent
+                    )
+                    Text("Current batch: $batchCompleted of $batchSize", color = Color.LightGray, style = MaterialTheme.typography.bodySmall)
+                } else {
+                    LinearProgressIndicator(modifier = Modifier.fillMaxWidth(), color = Accent)
+                }
+            }
             Text("Metadata and normalized visual embeddings are stored locally. Use Visual mode in the gallery search bar to search indexed photos and sampled video/GIF frames. The bundled image and text models run on this device; media and search queries are not uploaded.", color = Color.LightGray, style = MaterialTheme.typography.bodySmall)
             TextButton(onClick = onIndexNow) { Text("Index now", color = Accent) }
+            if (localIndexStats.failedEmbeddingCount > 0) {
+                TextButton(onClick = onRetryFailed) { Text("Retry skipped items", color = Accent) }
+            }
         }
         Spacer(Modifier.height(20.dp))
         Text("FILE OPERATIONS", color = Accent, style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold)
@@ -1083,7 +1124,7 @@ private fun HelpPage(onBack: () -> Unit) {
         Text("Pictures shows the media list. Albums groups items using Android's folder/album metadata. Folders lets you move through folders that contain indexed media. This is not an unrestricted file manager and empty folders are not currently listed.", color = Paper)
         Spacer(Modifier.height(16.dp))
         Text("SEARCH AND FILTERS", color = Accent, style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold)
-        Text("Filename mode searches names. Visual mode compares your description against locally indexed photos and representative video/GIF frames. Results are ranked by similarity and may miss small objects or complex relationships. The first visual search may take longer while the bundled model is loaded. The gallery refresh and a background scan about every 12 hours queue embedding work in small batches when battery is not low. When Android grants access to selected media only, the catalog does not delete unseen records.", color = Paper)
+        Text("Filename mode searches names. Visual mode compares your description against locally indexed photos and representative video/GIF frames. Results are ranked by similarity and may miss small objects or complex relationships. The first visual search may take longer while the bundled model is loaded. The gallery refresh and a background scan about every 12 hours queue embedding work in small batches when battery is not low. Files the decoder cannot process are skipped; Settings lets you retry them. When Android grants access to selected media only, the catalog does not delete unseen records.", color = Paper)
         Spacer(Modifier.height(16.dp))
         Text("VIEW, SHARE, AND FAVORITES", color = Accent, style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold)
         Text("Tap an item to open it. Tap the star at the top-right of any thumbnail to add or remove it from Favorites; a filled gold star means it is saved. The same star control is available in the full-screen viewer. Favorites are stored on this device and can be shown with the Favorites filter. Photos display in the viewer; videos and GIFs play in the app. Use Share to send the original file through Android's Sharesheet. Available destinations depend on apps installed on your device.", color = Paper)
