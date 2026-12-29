@@ -155,8 +155,58 @@ def main() -> None:
                 "passes_screen": minimum >= args.minimum_cosine,
             })
 
+        # Combine individually safe MLP layers in descending single-layer
+        # fidelity order. Each cumulative model starts from the FP32 baseline.
+        single_layer_passes = sorted(
+            (item for item in candidates
+             if item["variant"].startswith("mlp_node_") and item["passes_screen"]),
+            key=lambda item: item["minimum_embedding_cosine"],
+            reverse=True,
+        )
+        cumulative_nodes = []
+        for item in single_layer_passes:
+            cumulative_nodes.extend(item["quantized_node_names"])
+            if len(cumulative_nodes) < 2:
+                continue
+            label = f"mlp_cumulative_{len(cumulative_nodes):02d}_qint8_per_channel"
+            candidate_path = temp_root / f"{label}.onnx"
+            quantize_dynamic(
+                model_input=str(args.fp32),
+                model_output=str(candidate_path),
+                weight_type=QuantType.QInt8,
+                op_types_to_quantize=["MatMul", "Gemm"],
+                nodes_to_quantize=cumulative_nodes,
+                per_channel=True,
+                reduce_range=False,
+            )
+            graph = onnx.load(str(candidate_path))
+            onnx.checker.check_model(graph)
+            session = ort.InferenceSession(str(candidate_path), sess_opts=options, providers=providers)
+            actual = session.run(["text_embedding"], inputs)[0]
+            if not np.isfinite(actual).all() or actual.shape != fp32_vectors.shape:
+                raise RuntimeError(f"{label}: invalid output")
+            cosine = np.sum(fp32_norm * normalized_rows(actual), axis=1)
+            size_bytes = candidate_path.stat().st_size
+            minimum = float(np.min(cosine))
+            candidates.append({
+                "variant": label,
+                "quantized_node_names": list(cumulative_nodes),
+                "quantized_node_count": len(cumulative_nodes),
+                "onnx_checker": "passed",
+                "onnxruntime_cpu_execution": "passed",
+                "prompt_count": len(PROMPTS),
+                "minimum_embedding_cosine": minimum,
+                "mean_embedding_cosine": float(np.mean(cosine)),
+                "fp32_bytes": args.fp32.stat().st_size,
+                "quantized_bytes": size_bytes,
+                "size_reduction_percent": (1.0 - size_bytes / args.fp32.stat().st_size) * 100.0,
+                "passes_screen": minimum >= args.minimum_cosine,
+            })
+
         passing = [item for item in candidates if item["passes_screen"]]
-        best = max(passing or candidates, key=lambda item: item["minimum_embedding_cosine"])
+        highest_similarity = max(candidates, key=lambda item: item["minimum_embedding_cosine"])
+        selected = max(passing, key=lambda item: (item["size_reduction_percent"], item["minimum_embedding_cosine"])) if passing else None
+        best = selected or highest_similarity
         report = {
             "fp32_model": args.fp32.name,
             "minimum_cosine_threshold": args.minimum_cosine,
@@ -167,6 +217,8 @@ def main() -> None:
             },
             "candidates": candidates,
             "best_candidate": best,
+            "selected_candidate": selected,
+            "highest_similarity_candidate": highest_similarity,
             "approval_status": (
                 "experimental_only; Android and retrieval tests pending"
                 if passing else "no_candidate_passed; retain FP32 baseline"
@@ -176,7 +228,6 @@ def main() -> None:
         report_path.write_text(json.dumps(report, indent=2) + "\n", encoding="utf-8")
         print(json.dumps(report, indent=2))
         if passing:
-            selected = max(passing, key=lambda item: item["minimum_embedding_cosine"])
             selected_path = temp_root / f"{selected['variant']}.onnx"
             shutil.copy2(selected_path, args.output)
 
