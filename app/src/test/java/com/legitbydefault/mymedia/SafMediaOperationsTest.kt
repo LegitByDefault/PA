@@ -7,13 +7,13 @@ class MediaNamePolicyTest {
     @Test
     fun acceptsOrdinaryMediaNames() {
         MediaNamePolicy.requireValidDisplayName("family photo 01.jpg")
-        SafMediaOperations.requireValidDisplayName("clip-2026_12_29.mp4")
+        MediaNamePolicy.requireValidDisplayName("clip-2026_12_29.mp4")
     }
 
     @Test
     fun rejectsBlankAndTraversalNames() {
         listOf("", " ", ".", "..").forEach { name ->
-            val error = runCatching { SafMediaOperations.requireValidDisplayName(name) }.exceptionOrNull()
+            val error = runCatching { MediaNamePolicy.requireValidDisplayName(name) }.exceptionOrNull()
             assertEquals(IllegalArgumentException::class.java, error?.javaClass)
         }
     }
@@ -21,7 +21,7 @@ class MediaNamePolicyTest {
     @Test
     fun rejectsPathSeparatorsAndNullCharacters() {
         listOf("../outside.jpg", "folder/photo.jpg", "folder\\photo.jpg", "bad\u0000name.jpg").forEach { name ->
-            val error = runCatching { SafMediaOperations.requireValidDisplayName(name) }.exceptionOrNull()
+            val error = runCatching { MediaNamePolicy.requireValidDisplayName(name) }.exceptionOrNull()
             assertEquals(IllegalArgumentException::class.java, error?.javaClass)
         }
     }
