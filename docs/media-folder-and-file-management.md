@@ -64,3 +64,15 @@ Add these capabilities:
 - Android 10 attempts the scoped-storage delete and catches `RecoverableSecurityException` to launch the supplied user-action intent.
 - A successful system approval closes the viewer and refreshes the MediaStore listing. A denied/cancelled approval leaves the media in place.
 - This is a code-level implementation only; device testing across API 29, API 30+, and media owned by other apps remains required.
+
+
+## Copy and move implementation (current branch)
+
+- Settings can grant persistent access to one SAF destination folder using Android's folder picker.
+- The viewer exposes Copy and Move when a destination is configured.
+- Copy streams the original content URI into a new SAF document; it does not load the entire file into memory.
+- Destination-name collisions are rejected. The helper never deletes or overwrites an existing destination.
+- A failed or interrupted copy deletes the partial destination document.
+- Move is deliberately copy-first: only after the copy completes does My Media request deletion of the original. On Android 11+, Android's system approval screen authorizes deletion. If approval is denied or cancelled, the destination copy remains and the original is retained.
+- Folder grants are persisted across restarts and can be revoked from Settings.
+- These operations need physical testing with internal storage, SD cards/providers, large videos, duplicate names, provider failures, and deletion approval/cancellation.
