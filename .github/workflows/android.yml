@@ -72,24 +72,26 @@ jobs:
       - uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: '8.9'
-      - name: Run unit tests and assemble debug APK
-        run: gradle --no-daemon --console=plain --stacktrace testDebugUnitTest assembleDebug
-      - name: Verify APK has no network permissions
+      - name: Run unit tests and assemble debug and release APKs
+        run: gradle --no-daemon --console=plain --stacktrace testDebugUnitTest assembleDebug assembleRelease
+      - name: Verify debug and release APKs have no network permissions
         run: |
           SDK_DIR="${ANDROID_HOME:-$ANDROID_SDK_ROOT}"
           AAPT="$(find "$SDK_DIR/build-tools" -type f -name aapt | sort -V | tail -n1)"
-          APK_COUNT=0
-          for APK in app/build/outputs/apk/debug/*.apk; do
-            test -s "$APK"
-            APK_COUNT=$((APK_COUNT + 1))
-            PERMISSIONS="$("$AAPT" dump permissions "$APK")"
-            if printf '%s\n' "$PERMISSIONS" | grep -Eq 'android.permission.(INTERNET|ACCESS_NETWORK_STATE)'; then
-              echo "Unexpected network permission in $APK:"
-              printf '%s\n' "$PERMISSIONS"
-              exit 1
-            fi
+          for VARIANT in debug release; do
+            APK_COUNT=0
+            for APK in app/build/outputs/apk/$VARIANT/*.apk; do
+              test -s "$APK"
+              APK_COUNT=$((APK_COUNT + 1))
+              PERMISSIONS="$("$AAPT" dump permissions "$APK")"
+              if printf '%s\n' "$PERMISSIONS" | grep -Eq 'android.permission.(INTERNET|ACCESS_NETWORK_STATE)'; then
+                echo "Unexpected network permission in $APK:"
+                printf '%s\n' "$PERMISSIONS"
+                exit 1
+              fi
+            done
+            test "$APK_COUNT" -eq 2
           done
-          test "$APK_COUNT" -eq 2
       - name: Upload APK
         uses: actions/upload-artifact@v4
         with:
