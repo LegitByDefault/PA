@@ -78,6 +78,13 @@ jobs:
           cd ..
           sha256sum mymedia-tinyclip-39m-int4.zip
 
+      - name: Upload model bundle for downstream Android builds
+        uses: actions/upload-artifact@v4
+        with:
+          name: mymedia-tinyclip-39m-int4-bundle
+          path: artifacts/model-int4/mymedia-tinyclip-39m-int4.zip
+          retention-days: 90
+
       - name: Create or update private draft INT4 model release
         env:
           GH_TOKEN: ${{ github.token }}
