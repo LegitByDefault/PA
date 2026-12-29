@@ -98,9 +98,10 @@ jobs:
           name: my-media-debug-abi-split
           path: app/build/outputs/apk/debug/*.apk
 
+  # Windows companion remains deferred until Android release readiness.
   windows-build:
+    if: ${{ false }}
     runs-on: windows-latest
-    timeout-minutes: 25
     steps:
       - uses: actions/checkout@v4
       - name: Set up .NET
