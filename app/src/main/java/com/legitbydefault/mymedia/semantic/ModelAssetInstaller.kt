@@ -26,6 +26,15 @@ object ModelAssetInstaller {
     private const val ASSET_ROOT = "model"
     private const val INSTALL_DIRECTORY = "tinyclip-39m-int4-v1"
 
+    fun modelKey(context: Context): String {
+        val manifestText = context.applicationContext.assets
+            .open("$ASSET_ROOT/MODEL-MANIFEST.json")
+            .bufferedReader(Charsets.UTF_8).use { it.readText() }
+        val manifest = JSONObject(manifestText)
+        val hashes = readExpectedHashes(context)
+        return "${manifest.getString("model_id")}@${manifest.getString("revision")}:${hashes.getValue("tinyclip_image.onnx")}:${hashes.getValue("tinyclip_text.onnx")}"
+    }
+
     fun ensureInstalled(context: Context): InstalledModelFiles = synchronized(lock) {
         val assets = context.applicationContext.assets
         val manifestText = assets.open("$ASSET_ROOT/MODEL-MANIFEST.json")

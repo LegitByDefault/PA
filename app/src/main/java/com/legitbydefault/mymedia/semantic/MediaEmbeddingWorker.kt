@@ -13,7 +13,6 @@ import androidx.work.WorkManager
 import androidx.work.WorkerParameters
 import androidx.work.workDataOf
 import com.legitbydefault.mymedia.MediaIndexDatabase
-import com.legitbydefault.mymedia.MediaItem
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
@@ -27,46 +26,51 @@ class MediaEmbeddingWorker(
         if (!hasAnyMediaAccess(applicationContext)) return Result.success()
         val database = MediaIndexDatabase(applicationContext)
         try {
-            TinyClipEncoder(applicationContext).use { encoder ->
-                val pending = withContext(Dispatchers.IO) {
-                    database.pendingEmbeddingItems(encoder.modelKey, BATCH_SIZE)
-                }
-                if (pending.isEmpty()) return Result.success()
-
-                var processed = 0
-                for (item in pending) {
-                    if (isStopped) return Result.retry()
-                    val embedding = withContext(Dispatchers.IO) {
-                        runCatching { MediaFrameEmbedding.encode(applicationContext, encoder, item) }
-                            .getOrNull()
-                    }
-                    withContext(Dispatchers.IO) {
-                        if (embedding != null) {
-                            database.storeEmbedding(
-                                item.uri.toString(),
-                                item.dateModified,
-                                item.sizeBytes,
-                                encoder.modelKey,
-                                embedding
-                            )
-                        } else {
-                            database.markEmbeddingFailed(
-                                item.uri.toString(),
-                                item.dateModified,
-                                item.sizeBytes,
-                                encoder.modelKey
-                            )
-                        }
-                    }
-                    processed += 1
-                    setProgress(workDataOf("processed" to processed, "batch_size" to pending.size))
-                }
-
-                val hasMore = withContext(Dispatchers.IO) {
-                    database.pendingEmbeddingItems(encoder.modelKey, 1).isNotEmpty()
-                }
-                if (hasMore) enqueueContinuation(applicationContext)
+            val modelKey = ModelAssetInstaller.modelKey(applicationContext)
+            val pending = withContext(Dispatchers.IO) {
+                database.pendingEmbeddingItems(modelKey, BATCH_SIZE)
             }
+            if (pending.isEmpty()) return Result.success()
+
+            val encoder = TinyClipEncoderProvider.get(applicationContext)
+            if (encoder.modelKey != modelKey) return Result.retry()
+
+            var processed = 0
+            for (item in pending) {
+                if (isStopped) return Result.retry()
+                val embedding = withContext(Dispatchers.IO) {
+                    try {
+                        MediaFrameEmbedding.encode(applicationContext, encoder, item)
+                    } catch (_: Exception) {
+                        null
+                    }
+                }
+                withContext(Dispatchers.IO) {
+                    if (embedding != null) {
+                        database.storeEmbedding(
+                            item.uri.toString(),
+                            item.dateModified,
+                            item.sizeBytes,
+                            encoder.modelKey,
+                            embedding
+                        )
+                    } else {
+                        database.markEmbeddingFailed(
+                            item.uri.toString(),
+                            item.dateModified,
+                            item.sizeBytes,
+                            encoder.modelKey
+                        )
+                    }
+                }
+                processed += 1
+                setProgress(workDataOf("processed" to processed, "batch_size" to pending.size))
+            }
+
+            val hasMore = withContext(Dispatchers.IO) {
+                database.pendingEmbeddingItems(encoder.modelKey, 1).isNotEmpty()
+            }
+            if (hasMore) enqueueContinuation(applicationContext)
             return Result.success()
         } catch (_: SecurityException) {
             return Result.success()
@@ -82,20 +86,18 @@ class MediaEmbeddingWorker(
         private const val BATCH_SIZE = 24
 
         fun enqueue(context: Context) {
-            val request = request()
             WorkManager.getInstance(context.applicationContext).enqueueUniqueWork(
                 UNIQUE_WORK_NAME,
                 ExistingWorkPolicy.KEEP,
-                request
+                request()
             )
         }
 
         private fun enqueueContinuation(context: Context) {
-            val request = request()
             WorkManager.getInstance(context.applicationContext).enqueueUniqueWork(
                 UNIQUE_WORK_NAME,
                 ExistingWorkPolicy.APPEND_OR_REPLACE,
-                request
+                request()
             )
         }
 

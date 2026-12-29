@@ -45,6 +45,7 @@ class TinyClipEncoder(context: Context) : Closeable {
         }
     }
 
+    @Synchronized
     fun encodeText(text: String): FloatArray {
         check(!closed) { "Encoder is closed." }
         val encoded = tokenizer.encode(text)
@@ -65,6 +66,7 @@ class TinyClipEncoder(context: Context) : Closeable {
         }
     }
 
+    @Synchronized
     fun encodeImage(bitmap: Bitmap): FloatArray {
         check(!closed) { "Encoder is closed." }
         val values = ClipImagePreprocessor.toNormalizedChw(bitmap)
@@ -83,6 +85,7 @@ class TinyClipEncoder(context: Context) : Closeable {
         }
     }
 
+    @Synchronized
     override fun close() {
         if (closed) return
         closed = true
