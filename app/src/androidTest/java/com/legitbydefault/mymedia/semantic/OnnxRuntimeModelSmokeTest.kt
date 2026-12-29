@@ -17,25 +17,27 @@ import org.junit.runner.RunWith
 
 @RunWith(AndroidJUnit4::class)
 class OnnxRuntimeModelSmokeTest {
-    @Test(timeout = 600_000)
+    @Test(timeout = 300_000)
     fun extractsBundledModelsAndExecutesImageAndTextInferenceOnAndroidCpu() {
-        Log.i(TAG, "Starting bundled model extraction and SHA-256 verification")
+        Log.i(TAG, "PHASE 1/7: starting bundled model extraction and SHA-256 verification")
         val context = InstrumentationRegistry.getInstrumentation().targetContext
         val expectedModelKey = ModelAssetInstaller.modelKey(context)
         val installedModels = ModelAssetInstaller.ensureInstalled(context)
-        Log.i(TAG, "Model files extracted and verified: ${installedModels.modelId}")
+        Log.i(TAG, "PHASE 1/7 COMPLETE: model files extracted and verified: ${installedModels.modelId}")
 
         val bitmap = Bitmap.createBitmap(256, 256, Bitmap.Config.ARGB_8888)
         try {
             bitmap.eraseColor(Color.rgb(190, 55, 35))
+            Log.i(TAG, "PHASE 2/7: opening ONNX Runtime sessions (image + text)")
             TinyClipEncoder(context).use { encoder ->
                 assertEquals(expectedModelKey, encoder.modelKey)
-                Log.i(TAG, "Image and text ONNX sessions loaded")
+                Log.i(TAG, "PHASE 2/7 COMPLETE: image and text ONNX sessions loaded")
+                Log.i(TAG, "PHASE 3/7: starting image-tower CPU inference")
                 val imageEmbedding = encoder.encodeImage(bitmap)
                 assertEquals(512, imageEmbedding.size)
                 assertTrue(imageEmbedding.all { it.isFinite() })
                 assertEquals(1f, imageEmbedding.sumOf { it.toDouble() * it.toDouble() }.toFloat(), 0.001f)
-                Log.i(TAG, "Image preprocessing and CPU inference completed")
+                Log.i(TAG, "PHASE 3/7 COMPLETE: image-tower CPU inference completed")
 
                 val imageFile = File(context.cacheDir, "tinyclip-frame-smoke.png")
                 try {
@@ -55,6 +57,7 @@ class OnnxRuntimeModelSmokeTest {
                         dateModified = imageFile.lastModified() / 1_000L,
                         sizeBytes = imageFile.length()
                     )
+                    Log.i(TAG, "PHASE 4/7: starting still-image decode and embedding")
                     val frameEmbedding = MediaFrameEmbedding.encode(context, encoder, mediaItem)
                     assertNotNull(frameEmbedding)
                     assertEquals(512, frameEmbedding!!.size)
@@ -62,7 +65,7 @@ class OnnxRuntimeModelSmokeTest {
                 } finally {
                     imageFile.delete()
                 }
-                Log.i(TAG, "MediaStore-style still-image decode and embedding completed")
+                Log.i(TAG, "PHASE 4/7 COMPLETE: still-image decode and embedding completed")
 
                 val gifFile = File(context.cacheDir, "tinyclip-animated-smoke.gif")
                 try {
@@ -71,6 +74,7 @@ class OnnxRuntimeModelSmokeTest {
                             gifFile.outputStream().use { output -> input.copyTo(output) }
                         }
                     val gifUri = Uri.fromFile(gifFile)
+                    Log.i(TAG, "PHASE 5/7: starting animated GIF frame decode")
                     val gifFrames = MediaFrameEmbedding.decodeGifFrames(context, gifUri)
                     assertTrue("Expected multiple decoded GIF frames", gifFrames.size >= 2)
                     gifFrames.forEach { it.recycle() }
@@ -87,19 +91,21 @@ class OnnxRuntimeModelSmokeTest {
                         dateModified = gifFile.lastModified() / 1_000L,
                         sizeBytes = gifFile.length()
                     )
+                    Log.i(TAG, "PHASE 6/7: starting GIF frame embedding")
                     val gifEmbedding = MediaFrameEmbedding.encode(context, encoder, gifItem)
                     assertNotNull(gifEmbedding)
                     assertEquals(512, gifEmbedding!!.size)
                 } finally {
                     gifFile.delete()
                 }
-                Log.i(TAG, "Animated GIF frame sampling and embedding completed")
+                Log.i(TAG, "PHASE 6/7 COMPLETE: GIF frame sampling and embedding completed")
 
+                Log.i(TAG, "PHASE 7/7: starting tokenizer + INT4 text-tower CPU inference")
                 val textEmbedding = encoder.encodeText("a red motorcycle parked in green grass")
                 assertEquals(512, textEmbedding.size)
                 assertTrue(textEmbedding.all { it.isFinite() })
                 assertEquals(1f, textEmbedding.sumOf { it.toDouble() * it.toDouble() }.toFloat(), 0.001f)
-                Log.i(TAG, "Tokenizer, INT4 text tower and CPU inference completed")
+                Log.i(TAG, "PHASE 7/7 COMPLETE: tokenizer + INT4 text-tower CPU inference completed")
             }
         } finally {
             bitmap.recycle()
