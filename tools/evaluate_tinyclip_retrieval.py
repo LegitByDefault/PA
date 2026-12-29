@@ -22,7 +22,17 @@ from clip_tokenization import tokenize_fixed_length
 LICENSE_IDS_FOR_BENCHMARK = {4, 5, 6, 7, 8}
 
 
-def download_image(row: dict[str, Any]) -> tuple[dict[str, Any], Image.Image]:
+def download_image(
+    row: dict[str, Any], cache_dir: Path
+) -> tuple[dict[str, Any], Image.Image]:
+    cache_path = cache_dir / f"{int(row['image_id'])}.jpg"
+    if cache_path.exists():
+        try:
+            with Image.open(cache_path) as cached:
+                return row, cached.convert("RGB")
+        except Exception:  # noqa: BLE001 - discard a corrupt cached image and fetch again
+            cache_path.unlink(missing_ok=True)
+
     url = str(row["coco_url"])
     urls = [url.replace("http://", "https://", 1), url]
     last_error: Exception | None = None
@@ -30,8 +40,9 @@ def download_image(row: dict[str, Any]) -> tuple[dict[str, Any], Image.Image]:
         try:
             response = requests.get(candidate, timeout=30)
             response.raise_for_status()
-            image = Image.open(BytesIO(response.content)).convert("RGB")
-            return row, image
+            cache_path.write_bytes(response.content)
+            with Image.open(BytesIO(response.content)) as downloaded:
+                return row, downloaded.convert("RGB")
         except Exception as error:  # noqa: BLE001 - retry the alternate COCO URL scheme
             last_error = error
     raise RuntimeError(f"Could not download COCO image {row.get('file_name')}: {last_error}")
@@ -87,8 +98,9 @@ def main() -> None:
     parser.add_argument("--tokenizer", type=Path, required=True)
     parser.add_argument("--output", type=Path, required=True)
     parser.add_argument("--label", required=True)
-    parser.add_argument("--images", type=int, default=100)
+    parser.add_argument("--images", type=int, default=500)
     parser.add_argument("--seed", type=int, default=20261229)
+    parser.add_argument("--cache-dir", type=Path, default=Path("artifacts/coco-image-cache"))
     args = parser.parse_args()
 
     dataset = load_dataset("phiyodr/coco2017", split="validation")
@@ -97,11 +109,12 @@ def main() -> None:
         raise RuntimeError(f"Only {len(licensed)} eligible images; requested {args.images}")
     selected = licensed.shuffle(seed=args.seed).select(range(args.images))
     rows = [dict(selected[index]) for index in range(len(selected))]
+    args.cache_dir.mkdir(parents=True, exist_ok=True)
 
     downloaded: list[tuple[dict[str, Any], Image.Image]] = []
     failures: list[str] = []
     with ThreadPoolExecutor(max_workers=8) as pool:
-        futures = [pool.submit(download_image, row) for row in rows]
+        futures = [pool.submit(download_image, row, args.cache_dir) for row in rows]
         for future in as_completed(futures):
             try:
                 downloaded.append(future.result())
