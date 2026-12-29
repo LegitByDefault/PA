@@ -50,7 +50,9 @@ That proof-of-concept is useful architectural evidence, not proof that its small
 - Added `tools/export_tinyclip_onnx.py` to export the original TinyCLIP checkpoint into separate image/text ONNX embedding towers and save tokenizer and processor assets.
 - The exporter pins the original Hugging Face model snapshot (`c283bc6e4a503c2c0723d2921ec0251b74433861`), validates both ONNX graphs with the ONNX checker, compares both PyTorch encoder outputs with the Transformers reference implementation, checks finite values and projection dimensions, and records the source revision in `EXPORT_INFO.txt`.
 - Pinned the export environment in `tools/requirements-export.txt` and added the upstream TinyCLIP MIT notice at `third_party/TinyCLIP-LICENSE.txt`.
-- This is conversion tooling only; it has not yet been executed against the full checkpoint, and it does not mean the model has been selected or integrated into the Android app.
+- The exporter has now been executed against the pinned original checkpoint in GitHub Actions (commit `11772cd9378644384b952bf629c52ef6188cbeb3`). Both FP32 ONNX towers passed ONNX checker validation, PyTorch-reference parity, ONNX Runtime CPU execution, and ONNX Runtime/PyTorch parity.
+- The exported image graph is 154,550,206 bytes and the text graph is 178,169,228 bytes. The complete uploaded artifact (including tokenizer/processor assets and export metadata) is 195,105,288 bytes compressed. The workflow artifact is [available here](https://github.com/LegitByDefault/PA/actions/runs/52432213308) and is retained for 14 days from upload.
+- This validates reproducible FP32 conversion and desktop CPU execution only. The roughly 333 MB of uncompressed model graphs are too large to bundle without further size/performance work; the model has not been quantized, run in ONNX Runtime Android, benchmarked on a phone, or approved for integration.
 
 ## Required validation before model selection
 
