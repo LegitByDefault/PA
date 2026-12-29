@@ -13,7 +13,7 @@ object SafMediaOperations {
         mimeType: String,
         treeUri: Uri
     ): Uri {
-        requireValidDisplayName(displayName)
+        MediaNamePolicy.requireValidDisplayName(displayName)
         val root = DocumentFile.fromTreeUri(context, treeUri)
             ?: throw IOException("The selected destination folder is unavailable.")
         if (!root.canWrite()) throw IOException("Android did not grant write access to the destination folder.")
@@ -37,11 +37,4 @@ object SafMediaOperations {
         }
     }
 
-    internal fun requireValidDisplayName(name: String) {
-        require(name.isNotBlank()) { "A file name is required." }
-        require(name != "." && name != "..") { "That file name is not allowed." }
-        require(name.none { it == '/' || it == '\\' || it == '\u0000' }) {
-            "A file name cannot contain path separators or null characters."
-        }
-    }
 }

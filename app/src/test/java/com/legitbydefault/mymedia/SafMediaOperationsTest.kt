@@ -3,10 +3,10 @@ package com.legitbydefault.mymedia
 import org.junit.Assert.assertEquals
 import org.junit.Test
 
-class SafMediaOperationsTest {
+class MediaNamePolicyTest {
     @Test
     fun acceptsOrdinaryMediaNames() {
-        SafMediaOperations.requireValidDisplayName("family photo 01.jpg")
+        MediaNamePolicy.requireValidDisplayName("family photo 01.jpg")
         SafMediaOperations.requireValidDisplayName("clip-2026_12_29.mp4")
     }
 

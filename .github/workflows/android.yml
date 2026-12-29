@@ -25,8 +25,8 @@ jobs:
       - uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: '8.9'
-      - name: Assemble debug APK
-        run: gradle --no-daemon --console=plain --stacktrace assembleDebug
+      - name: Run unit tests and assemble debug APK
+        run: gradle --no-daemon --console=plain --stacktrace testDebugUnitTest assembleDebug
       - name: Verify APK has no network permissions
         run: |
           SDK_DIR="${ANDROID_HOME:-$ANDROID_SDK_ROOT}"

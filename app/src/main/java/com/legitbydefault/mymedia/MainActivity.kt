@@ -120,6 +120,9 @@ private fun MyMediaApp() {
     var fileOperationMode by remember { mutableStateOf<String?>(null) }
     var fileOperationBusy by remember { mutableStateOf(false) }
     var pendingMoveDelete by remember { mutableStateOf(false) }
+    var showRenameDialog by remember { mutableStateOf(false) }
+    var renameText by remember { mutableStateOf("") }
+    var pendingRename by remember { mutableStateOf<Pair<MediaItem, String>?>(null) }
     var favorites by remember {
         mutableStateOf(
             context.getSharedPreferences("my_media_local", Context.MODE_PRIVATE)
@@ -145,6 +148,50 @@ private fun MyMediaApp() {
                 media = loadedMedia
                 isLoadingMedia = false
             }
+        }
+    }
+
+    fun updateMediaDisplayName(item: MediaItem, newName: String) {
+        val values = ContentValues().apply { put(MediaStore.MediaColumns.DISPLAY_NAME, newName) }
+        val updated = context.contentResolver.update(item.uri, values, null, null)
+        if (updated <= 0) throw IllegalStateException("Android did not rename the file.")
+        openedMedia = item.copy(name = newName)
+        refresh()
+        Toast.makeText(context, "File renamed.", Toast.LENGTH_SHORT).show()
+    }
+
+    val renameApproval = rememberLauncherForActivityResult(
+        ActivityResultContracts.StartIntentSenderForResult()
+    ) { result ->
+        val pending = pendingRename
+        pendingRename = null
+        if (result.resultCode == Activity.RESULT_OK && pending != null) {
+            runCatching { updateMediaDisplayName(pending.first, pending.second) }
+                .onFailure { Toast.makeText(context, it.localizedMessage ?: "Rename failed.", Toast.LENGTH_LONG).show() }
+        } else if (pending != null) {
+            Toast.makeText(context, "Rename was not approved.", Toast.LENGTH_SHORT).show()
+        }
+    }
+
+    fun requestRename(item: MediaItem, newName: String) {
+        try {
+            MediaNamePolicy.requireValidDisplayName(newName)
+            if (newName == item.name) return
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+                pendingRename = item to newName
+                val request = MediaStore.createWriteRequest(context.contentResolver, listOf(item.uri))
+                renameApproval.launch(IntentSenderRequest.Builder(request.intentSender).build())
+            } else {
+                try {
+                    updateMediaDisplayName(item, newName)
+                } catch (error: RecoverableSecurityException) {
+                    pendingRename = item to newName
+                    renameApproval.launch(IntentSenderRequest.Builder(error.userAction.actionIntent.intentSender).build())
+                }
+            }
+        } catch (error: Exception) {
+            pendingRename = null
+            Toast.makeText(context, error.localizedMessage ?: "Rename failed.", Toast.LENGTH_LONG).show()
         }
     }
 
@@ -575,6 +622,7 @@ private fun MyMediaApp() {
                     item = item,
                     onDismiss = { openedMedia = null },
                     onDelete = { showDeleteConfirmation = true },
+                    onRename = { renameText = item.name; showRenameDialog = true },
                     onCopy = { fileOperationMode = "Copy" },
                     onMove = { fileOperationMode = "Move" },
                     hasDestinationFolder = destinationTreeUri != null,
@@ -603,6 +651,31 @@ private fun MyMediaApp() {
                         }
                         context.startActivity(viewIntent)
                     }
+                )
+            }
+            if (showRenameDialog && openedMedia != null) {
+                AlertDialog(
+                    onDismissRequest = { showRenameDialog = false },
+                    title = { Text("Rename file") },
+                    text = {
+                        OutlinedTextField(
+                            value = renameText,
+                            onValueChange = { renameText = it },
+                            singleLine = true,
+                            label = { Text("File name") }
+                        )
+                    },
+                    confirmButton = {
+                        TextButton(onClick = {
+                            val item = openedMedia
+                            showRenameDialog = false
+                            if (item != null) requestRename(item, renameText.trim())
+                        }) { Text("Rename") }
+                    },
+                    dismissButton = { TextButton(onClick = { showRenameDialog = false }) { Text("Cancel") } },
+                    containerColor = Panel,
+                    titleContentColor = Paper,
+                    textContentColor = Paper
                 )
             }
             if (fileOperationMode != null && openedMedia != null) {
@@ -776,7 +849,7 @@ private fun HelpPage(onBack: () -> Unit) {
         Text("When enabled in Settings, touch and hold a video or GIF in the grid to preview it. Video preview repeats. Starting another preview stops the previous one. Turn the setting off to disable this gesture.", color = Paper)
         Spacer(Modifier.height(16.dp))
         Text("FILE MANAGEMENT", color = Accent, style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold)
-        Text("Delete is available from the item viewer and always requires an in-app confirmation. Choose a destination folder in Settings to enable Copy and Move. Copy never overwrites an existing file. Move copies first, then asks Android to approve deletion of the original; if approval is denied, both copies remain. Rename is still being developed.", color = Paper)
+        Text("Delete is available from the item viewer and always requires an in-app confirmation. Rename asks Android for write approval when required. Choose a destination folder in Settings to enable Copy and Move. Copy never overwrites an existing file. Move copies first, then asks Android to approve deletion of the original; if approval is denied, both copies remain.", color = Paper)
         Spacer(Modifier.height(24.dp))
     }
 }
@@ -787,6 +860,7 @@ private fun MediaViewerDialog(
     onDismiss: () -> Unit,
     onShare: () -> Unit,
     onDelete: () -> Unit,
+    onRename: () -> Unit,
     onCopy: () -> Unit,
     onMove: () -> Unit,
     hasDestinationFolder: Boolean,
@@ -816,6 +890,7 @@ private fun MediaViewerDialog(
                 IconButton(onClick = onShare) {
                     Icon(Icons.Default.Share, contentDescription = "Share", tint = Accent)
                 }
+                TextButton(onClick = onRename) { Text("Rename", color = Accent) }
                 TextButton(onClick = onDelete) { Text("Delete", color = Color(0xFFFF7777)) }
             }
             if (hasDestinationFolder) {

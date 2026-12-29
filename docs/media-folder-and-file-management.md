@@ -76,3 +76,12 @@ Add these capabilities:
 - Move is deliberately copy-first: only after the copy completes does My Media request deletion of the original. On Android 11+, Android's system approval screen authorizes deletion. If approval is denied or cancelled, the destination copy remains and the original is retained.
 - Folder grants are persisted across restarts and can be revoked from Settings.
 - These operations need physical testing with internal storage, SD cards/providers, large videos, duplicate names, provider failures, and deletion approval/cancellation.
+
+
+## Rename implementation (current branch)
+
+- The item viewer provides Rename for MediaStore-backed photos, videos, and GIFs.
+- Android 11+ uses `MediaStore.createWriteRequest` and waits for the system approval result before changing the display name.
+- Android 10 attempts the scoped-storage metadata update and handles `RecoverableSecurityException` through Android's user-action flow.
+- Names are validated against blank values, traversal tokens, path separators, and null characters. The media URI remains stable, so existing favorites remain associated with the item.
+- Unit tests cover accepted names and invalid/path-traversal names. Android-version behavior and provider-specific rename behavior still require device testing.
