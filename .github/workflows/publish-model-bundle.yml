@@ -1,6 +1,10 @@
 name: Publish My Media offline model bundle
 
 on:
+  push:
+    branches: [ my-media-offline-foundation ]
+    paths:
+      - ".github/workflows/publish-model-bundle.yml"
   workflow_dispatch:
 
 permissions:
