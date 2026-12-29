@@ -116,10 +116,9 @@ class ClipTokenizer private constructor(
         private const val END_OF_WORD = "</w>"
 
         private val TOKEN_PATTERN = Pattern.compile(
-            """<\|startoftext\|>|<\|endoftext\|>|'s|'t|'re|'ve|'m|'ll|'d|[\p{L}]+|[\p{N}]|[^\s\p{L}\p{N}]+""",
-            Pattern.CASE_INSENSITIVE or Pattern.UNICODE_CHARACTER_CLASS
+            """<\|startoftext\|>|<\|endoftext\|>|'s|'t|'re|'ve|'m|'ll|'d|[\p{L}]+|[\p{N}]|[^\t\n\u000B\f\r \u0085\u00A0\u1680\u2000-\u200A\u2028\u2029\u202F\u205F\u3000\p{L}\p{N}]+"""
         )
-        private val WHITESPACE_PATTERN = Pattern.compile("\\s+", Pattern.UNICODE_CHARACTER_CLASS)
+        private val WHITESPACE_PATTERN = Pattern.compile("""[\t\n\u000B\f\r \u0085\u00A0\u1680\u2000-\u200A\u2028\u2029\u202F\u205F\u3000]+""")
 
         fun fromAssets(assets: AssetManager, directory: String = "model/tokenizer"): ClipTokenizer {
             val vocabText = assets.open("$directory/vocab.json")
