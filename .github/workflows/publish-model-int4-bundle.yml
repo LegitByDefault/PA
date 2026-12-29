@@ -36,15 +36,15 @@ jobs:
           python -m pip install --upgrade pip
           python -m pip install -r tools/requirements-tokenizer-fixtures.txt
           mkdir -p artifacts/model-int4/model/tokenizer
-          cp artifacts/tinyclip-39m-int4/tinyclip_image_q4_selected.onnx artifacts/model-int4/model/tinyclip_image.onnx
-          cp artifacts/tinyclip-39m-int4/tinyclip_text_q4_selected.onnx artifacts/model-int4/model/tinyclip_text.onnx
-          cp artifacts/tinyclip-39m-int4/tokenizer/vocab.json artifacts/model-int4/model/tokenizer/vocab.json
-          cp artifacts/tinyclip-39m-int4/tokenizer/merges.txt artifacts/model-int4/model/tokenizer/merges.txt
-          cp artifacts/tinyclip-39m-int4/tokenizer/tokenizer_config.json artifacts/model-int4/model/tokenizer/tokenizer_config.json
-          cp artifacts/tinyclip-39m-int4/tokenizer/special_tokens_map.json artifacts/model-int4/model/tokenizer/special_tokens_map.json
-          cp artifacts/tinyclip-39m-int4/processor/preprocessor_config.json artifacts/model-int4/model/preprocessor_config.json
-          cp artifacts/tinyclip-39m-int4/tinyclip_image_q4_selected.validation.json artifacts/model-int4/model/image-quantization-validation.json
-          cp artifacts/tinyclip-39m-int4/tinyclip_text_q4_selected.validation.json artifacts/model-int4/model/text-quantization-validation.json
+          cp artifacts/tinyclip-39m-int4/tinyclip-39m/tinyclip_image_q4_selected.onnx artifacts/model-int4/model/tinyclip_image.onnx
+          cp artifacts/tinyclip-39m-int4/tinyclip-39m/tinyclip_text_q4_selected.onnx artifacts/model-int4/model/tinyclip_text.onnx
+          cp artifacts/tinyclip-39m-int4/tinyclip-39m/tokenizer/vocab.json artifacts/model-int4/model/tokenizer/vocab.json
+          cp artifacts/tinyclip-39m-int4/tinyclip-39m/tokenizer/merges.txt artifacts/model-int4/model/tokenizer/merges.txt
+          cp artifacts/tinyclip-39m-int4/tinyclip-39m/tokenizer/tokenizer_config.json artifacts/model-int4/model/tokenizer/tokenizer_config.json
+          cp artifacts/tinyclip-39m-int4/tinyclip-39m/tokenizer/special_tokens_map.json artifacts/model-int4/model/tokenizer/special_tokens_map.json
+          cp artifacts/tinyclip-39m-int4/tinyclip-39m/processor/preprocessor_config.json artifacts/model-int4/model/preprocessor_config.json
+          cp artifacts/tinyclip-39m-int4/tinyclip-39m/tinyclip_image_q4_selected.validation.json artifacts/model-int4/model/image-quantization-validation.json
+          cp artifacts/tinyclip-39m-int4/tinyclip-39m/tinyclip_text_q4_selected.validation.json artifacts/model-int4/model/text-quantization-validation.json
           cp third_party/TinyCLIP-LICENSE.txt artifacts/model-int4/model/LICENSE.txt
           python tools/generate_clip_tokenizer_fixtures.py \
             --tokenizer artifacts/model-int4/model/tokenizer \
