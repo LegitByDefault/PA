@@ -2,7 +2,9 @@ package com.legitbydefault.mymedia.semantic
 
 import android.content.Context
 import android.graphics.Bitmap
+import android.graphics.Canvas
 import android.graphics.ImageDecoder
+import android.graphics.Movie
 import android.media.MediaMetadataRetriever
 import android.net.Uri
 import com.legitbydefault.mymedia.EmbeddingVectorCodec
@@ -18,8 +20,8 @@ internal object MediaFrameEmbedding {
     fun encode(context: Context, encoder: TinyClipEncoder, item: MediaItem): FloatArray? {
         return when (item.kind) {
             MediaKind.PHOTO -> encodeStill(context, encoder, item.uri)
-            MediaKind.GIF -> encodeAnimated(context, encoder, item.uri, fallbackToStill = true)
-            MediaKind.VIDEO -> encodeAnimated(context, encoder, item.uri, fallbackToStill = false)
+            MediaKind.GIF -> encodeGif(context, encoder, item.uri)
+            MediaKind.VIDEO -> encodeFrames(encoder, extractVideoFrames(context, item.uri))
         }
     }
 
@@ -32,38 +34,56 @@ internal object MediaFrameEmbedding {
         }
     }
 
-    private fun encodeAnimated(
-        context: Context,
-        encoder: TinyClipEncoder,
-        uri: Uri,
-        fallbackToStill: Boolean
-    ): FloatArray? {
-        val frames = extractRepresentativeFrames(context, uri)
-        if (frames.isEmpty()) {
-            return if (fallbackToStill) encodeStill(context, encoder, uri) else null
-        }
-        val vectors = ArrayList<FloatArray>(frames.size)
-        frames.forEach { frame ->
-            val input = if (frame.config == Bitmap.Config.HARDWARE) {
-                frame.copy(Bitmap.Config.ARGB_8888, false)
-            } else frame
-            try {
-                if (input != null) vectors += encoder.encodeImage(input)
-            } finally {
-                if (input !== frame) input?.recycle()
-                frame.recycle()
-            }
-        }
-        if (vectors.isEmpty()) return null
-        val pooled = FloatArray(vectors.first().size)
-        vectors.forEach { vector ->
-            if (vector.size != pooled.size) return null
-            for (index in pooled.indices) pooled[index] += vector[index] / vectors.size
-        }
-        return EmbeddingVectorCodec.normalize(pooled)
+    private fun encodeGif(context: Context, encoder: TinyClipEncoder, uri: Uri): FloatArray? {
+        val frames = decodeGifFrames(context, uri)
+        return if (frames.isEmpty()) encodeStill(context, encoder, uri) else encodeFrames(encoder, frames)
     }
 
-    private fun extractRepresentativeFrames(context: Context, uri: Uri): List<Bitmap> {
+    @Suppress("DEPRECATION")
+    internal fun decodeGifFrames(context: Context, uri: Uri): List<Bitmap> {
+        val movie = try {
+            context.contentResolver.openInputStream(uri)?.use { Movie.decodeStream(it) }
+        } catch (error: SecurityException) {
+            throw error
+        } catch (_: Exception) {
+            null
+        } ?: return emptyList()
+
+        val sourceWidth = movie.width().coerceAtLeast(1)
+        val sourceHeight = movie.height().coerceAtLeast(1)
+        val scale = minOf(1.0, MAX_DECODED_SIDE.toDouble() / max(sourceWidth, sourceHeight))
+        val targetWidth = (sourceWidth * scale).roundToInt().coerceAtLeast(1)
+        val targetHeight = (sourceHeight * scale).roundToInt().coerceAtLeast(1)
+        val duration = movie.duration().coerceAtLeast(0)
+        val lastFrameTime = (duration - 1).coerceAtLeast(0)
+        val sampleTimes = if (duration > 1) {
+            listOf(0, duration / 2, lastFrameTime).distinct()
+        } else listOf(0)
+
+        val frames = ArrayList<Bitmap>(sampleTimes.size)
+        try {
+            sampleTimes.forEach { time ->
+                movie.setTime(time)
+                val bitmap = Bitmap.createBitmap(targetWidth, targetHeight, Bitmap.Config.ARGB_8888)
+                val canvas = Canvas(bitmap)
+                canvas.scale(
+                    targetWidth.toFloat() / sourceWidth,
+                    targetHeight.toFloat() / sourceHeight
+                )
+                movie.draw(canvas, 0f, 0f)
+                frames += bitmap
+            }
+            frames
+        } catch (error: SecurityException) {
+            frames.forEach { it.recycle() }
+            throw error
+        } catch (error: Exception) {
+            frames.forEach { it.recycle() }
+            emptyList()
+        }
+    }
+
+    private fun extractVideoFrames(context: Context, uri: Uri): List<Bitmap> {
         val retriever = MediaMetadataRetriever()
         return try {
             retriever.setDataSource(context, uri)
@@ -89,6 +109,41 @@ internal object MediaFrameEmbedding {
         } finally {
             runCatching { retriever.release() }
         }
+    }
+
+    private fun encodeFrames(encoder: TinyClipEncoder, frames: List<Bitmap>): FloatArray? {
+        if (frames.isEmpty()) return null
+        val vectors = ArrayList<FloatArray>(frames.size)
+        try {
+            frames.forEach { frame ->
+                val input = if (frame.config == Bitmap.Config.HARDWARE) {
+                    frame.copy(Bitmap.Config.ARGB_8888, false)
+                } else frame
+                try {
+                    if (input != null) {
+                        try {
+                            vectors += encoder.encodeImage(input)
+                        } catch (error: SecurityException) {
+                            throw error
+                        } catch (_: Exception) {
+                            // Keep valid frames even when one decoded frame cannot be encoded.
+                        }
+                    }
+                } finally {
+                    if (input !== frame) input?.recycle()
+                    frame.recycle()
+                }
+            }
+        } finally {
+            frames.forEach { if (!it.isRecycled) it.recycle() }
+        }
+        if (vectors.isEmpty()) return null
+        val pooled = FloatArray(vectors.first().size)
+        vectors.forEach { vector ->
+            if (vector.size != pooled.size) return null
+            for (index in pooled.indices) pooled[index] += vector[index] / vectors.size
+        }
+        return EmbeddingVectorCodec.normalize(pooled)
     }
 
     private fun decodeBitmap(context: Context, uri: Uri): Bitmap? {

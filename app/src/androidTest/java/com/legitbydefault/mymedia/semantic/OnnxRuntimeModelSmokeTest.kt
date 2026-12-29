@@ -64,6 +64,37 @@ class OnnxRuntimeModelSmokeTest {
                 }
                 Log.i(TAG, "MediaStore-style still-image decode and embedding completed")
 
+                val gifFile = File(context.cacheDir, "tinyclip-animated-smoke.gif")
+                try {
+                    InstrumentationRegistry.getInstrumentation().context.assets
+                        .open("animated-sample.gif").use { input ->
+                            gifFile.outputStream().use { output -> input.copyTo(output) }
+                        }
+                    val gifUri = Uri.fromFile(gifFile)
+                    val gifFrames = MediaFrameEmbedding.decodeGifFrames(context, gifUri)
+                    assertTrue("Expected multiple decoded GIF frames", gifFrames.size >= 2)
+                    gifFrames.forEach { it.recycle() }
+                    val gifItem = MediaItem(
+                        id = 2L,
+                        uri = gifUri,
+                        name = gifFile.name,
+                        mimeType = "image/gif",
+                        dateAdded = 2L,
+                        bucketId = null,
+                        bucketName = null,
+                        relativePath = null,
+                        kind = MediaKind.GIF,
+                        dateModified = gifFile.lastModified() / 1_000L,
+                        sizeBytes = gifFile.length()
+                    )
+                    val gifEmbedding = MediaFrameEmbedding.encode(context, encoder, gifItem)
+                    assertNotNull(gifEmbedding)
+                    assertEquals(512, gifEmbedding!!.size)
+                } finally {
+                    gifFile.delete()
+                }
+                Log.i(TAG, "Animated GIF frame sampling and embedding completed")
+
                 val textEmbedding = encoder.encodeText("a red motorcycle parked in green grass")
                 assertEquals(512, textEmbedding.size)
                 assertTrue(textEmbedding.all { it.isFinite() })
