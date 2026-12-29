@@ -906,7 +906,7 @@ private fun HelpPage(onBack: () -> Unit) {
         Text("Pictures shows the media list. Albums groups items using Android's folder/album metadata. Folders lets you move through folders that contain indexed media. This is not an unrestricted file manager and empty folders are not currently listed.", color = Paper)
         Spacer(Modifier.height(16.dp))
         Text("SEARCH AND FILTERS", color = Accent, style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold)
-        Text("Search currently matches file names. Use All, Photos, Videos, GIFs, or Favorites to narrow the gallery. A local metadata catalog is maintained in the background, but natural-language visual search is not available yet.", color = Paper)
+        Text("Search currently matches file names only. Use All, Photos, Videos, GIFs, or Favorites to narrow the gallery. A local metadata catalog is maintained on this device and refreshed when the gallery scans; a background scan runs about every 12 hours. The catalog stores file metadata, not visual embeddings. Natural-language visual search is not available yet. When Android grants access to selected media only, the catalog does not delete unseen records.", color = Paper)
         Spacer(Modifier.height(16.dp))
         Text("VIEW, SHARE, AND FAVORITES", color = Accent, style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold)
         Text("Tap an item to open it. Photos display in the viewer; videos and GIFs play in the app. Use Share to send the original file through Android's Sharesheet. Available destinations depend on apps installed on your device. Save marks an item as a favorite on this device.", color = Paper)
@@ -915,7 +915,7 @@ private fun HelpPage(onBack: () -> Unit) {
         Text("When enabled in Settings, touch and hold a video or GIF in the grid to preview it. Video preview repeats. Starting another preview stops the previous one. Turn the setting off to disable this gesture.", color = Paper)
         Spacer(Modifier.height(16.dp))
         Text("FILE MANAGEMENT", color = Accent, style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold)
-        Text("Delete is available from the item viewer and always requires an in-app confirmation. Rename asks Android for write approval when required. Choose a destination folder in Settings to enable Copy and Move. Copy never overwrites an existing file. Move copies first, then asks Android to approve deletion of the original; if approval is denied, both copies remain.", color = Paper)
+        Text("Delete is available from the item viewer and always requires an in-app confirmation. Rename checks for a same-name file in the same media folder and asks Android for write approval when required. Choose a destination folder in Settings to enable Copy and Move. Copy refuses same-name destination entries (including case-only differences), streams the original, reopens the destination, and verifies the byte count and SHA-256 before reporting success. If copying or verification fails, My Media asks the destination provider to remove the incomplete file; some providers may refuse cleanup, and the error will say so. Move is copy-first: Android is asked to delete the original only after the copy passes verification. If deletion is denied or fails, the original is kept and the verified copy remains.", color = Paper)
         Spacer(Modifier.height(24.dp))
     }
 }

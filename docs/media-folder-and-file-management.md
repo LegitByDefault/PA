@@ -13,8 +13,8 @@
 - Delete is available from the viewer, requires an in-app confirmation, and uses Android's system approval flow where required.
 - Rename validates the name and checks for collisions in the relevant image or video collection. Android 11+ uses `MediaStore.createWriteRequest`; Android 10 handles `RecoverableSecurityException`.
 - Settings lets the user grant persistent access to one destination folder through Android's folder picker. Copy and Move appear in the viewer when a destination is configured.
-- Copy streams data in bounded memory, refuses destination-name collisions, then reopens the destination and verifies both byte count and SHA-256 before reporting success.
-- A failed copy or verification removes the incomplete destination file.
+- Copy streams data in bounded memory, refuses destination-name collisions including case-only differences, then reopens the destination and verifies both byte count and SHA-256 before reporting success.
+- A failed copy or verification asks the destination provider to remove the incomplete file. If the provider refuses cleanup, the app reports that explicitly; it cannot force a third-party document provider to delete a file.
 - Move is copy-first. My Media requests deletion of the original only after the destination copy passes verification. If Android denies deletion or deletion fails, the original remains and the verified copy is retained.
 - Destination-folder access can be removed from Settings.
 

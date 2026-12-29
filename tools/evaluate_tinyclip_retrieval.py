@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import re
 from concurrent.futures import ThreadPoolExecutor, as_completed
 from io import BytesIO
 from pathlib import Path
@@ -49,6 +50,41 @@ def recall_and_median(ranks: list[int], ks: tuple[int, ...]) -> dict[str, float]
         "median_rank": float(np.median(ranks)),
         "mean_rank": float(np.mean(ranks)),
     }
+
+
+STOP_WORDS = {
+    "a", "an", "the", "there", "is", "are", "was", "were", "be", "being",
+    "this", "that", "these", "those", "some", "and", "with", "of", "it",
+    "its", "they", "them", "he", "she", "his", "her", "their", "has", "have",
+    "had", "do", "does", "did", "who", "which", "while",
+}
+
+
+def make_keyword_query(caption: str) -> str:
+    words = re.findall(r"[a-z0-9]+", caption.lower())
+    keywords = [word for word in words if word not in STOP_WORDS]
+    return " ".join(keywords[:8])
+
+
+def encode_texts(session: ort.InferenceSession, tokenizer: Any, texts: list[str]) -> np.ndarray:
+    vectors: list[np.ndarray] = []
+    for start in range(0, len(texts), 32):
+        tokens = tokenizer(
+            texts[start : start + 32],
+            padding="max_length",
+            truncation=True,
+            max_length=77,
+            return_tensors="np",
+        )
+        output = session.run(
+            ["text_embedding"],
+            {
+                "input_ids": tokens["input_ids"].astype(np.int64, copy=False),
+                "attention_mask": tokens["attention_mask"].astype(np.int64, copy=False),
+            },
+        )[0]
+        vectors.append(output)
+    return normalize(np.concatenate(vectors, axis=0))
 
 
 def main() -> None:
@@ -115,25 +151,17 @@ def main() -> None:
                 captions.append(text)
                 caption_owner.append(image_index)
 
-    text_vectors: list[np.ndarray] = []
-    for start in range(0, len(captions), 32):
-        batch = captions[start : start + 32]
-        tokens = tokenizer(
-            batch,
-            padding="max_length",
-            truncation=True,
-            max_length=77,
-            return_tensors="np",
-        )
-        output = text_session.run(
-            ["text_embedding"],
-            {
-                "input_ids": tokens["input_ids"].astype(np.int64, copy=False),
-                "attention_mask": tokens["attention_mask"].astype(np.int64, copy=False),
-            },
-        )[0]
-        text_vectors.append(output)
-    texts = normalize(np.concatenate(text_vectors, axis=0))
+    texts = encode_texts(text_session, tokenizer, captions)
+    keyword_queries: list[str] = []
+    keyword_owners: list[int] = []
+    for caption, owner in zip(captions, caption_owner):
+        query = make_keyword_query(caption)
+        if query:
+            keyword_queries.append(query)
+            keyword_owners.append(owner)
+    keyword_photo_queries = [f"a photo of {query}" for query in keyword_queries]
+    keyword_texts = encode_texts(text_session, tokenizer, keyword_queries)
+    keyword_photo_texts = encode_texts(text_session, tokenizer, keyword_photo_queries)
 
     similarity = images @ texts.T
     image_to_text_ranks: list[int] = []
@@ -153,6 +181,18 @@ def main() -> None:
         order = np.argsort(-text_to_image_similarity[caption_index])
         text_to_image_ranks.append(int(np.where(order == owner)[0][0]) + 1)
 
+    keyword_similarity = keyword_texts @ images.T
+    keyword_ranks: list[int] = []
+    for query_index, owner in enumerate(keyword_owners):
+        order = np.argsort(-keyword_similarity[query_index])
+        keyword_ranks.append(int(np.where(order == owner)[0][0]) + 1)
+
+    keyword_photo_similarity = keyword_photo_texts @ images.T
+    keyword_photo_ranks: list[int] = []
+    for query_index, owner in enumerate(keyword_owners):
+        order = np.argsort(-keyword_photo_similarity[query_index])
+        keyword_photo_ranks.append(int(np.where(order == owner)[0][0]) + 1)
+
     result = {
         "model": args.label,
         "dataset": "phiyodr/coco2017 validation",
@@ -163,6 +203,8 @@ def main() -> None:
         "caption_queries": len(captions),
         "image_to_text": recall_and_median(image_to_text_ranks, (1, 5, 10)),
         "text_to_image": recall_and_median(text_to_image_ranks, (1, 5, 10)),
+        "keyword_text_to_image_raw": recall_and_median(keyword_ranks, (1, 5, 10)),
+        "keyword_text_to_image_photo_prompt": recall_and_median(keyword_photo_ranks, (1, 5, 10)),
         "image_download_failures": failures,
         "note": "Caption-to-image positives use the paired COCO image; image-to-caption positives include all captions paired with that image. This is a screening benchmark, not a full graded personal-library relevance study.",
     }
