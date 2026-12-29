@@ -1,0 +1,64 @@
+name: TinyCLIP 8M export validation
+
+on:
+  push:
+    branches: [ my-media-offline-foundation ]
+    paths:
+      - ".github/workflows/tinyclip-8m-validation.yml"
+      - "tools/export_tinyclip_onnx.py"
+      - "tools/quantize_tinyclip_text.py"
+      - "tools/requirements-export.txt"
+      - "third_party/TinyCLIP-LICENSE.txt"
+  workflow_dispatch:
+
+concurrency:
+  group: my-media-tinyclip-8m-export
+  cancel-in-progress: false
+
+jobs:
+  export-and-verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+          cache: pip
+          cache-dependency-path: tools/requirements-export.txt
+
+      - name: Install pinned export dependencies
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install -r tools/requirements-export.txt
+
+      - name: Export pinned TinyCLIP 8M checkpoint and verify ONNX Runtime parity
+        run: |
+          python tools/export_tinyclip_onnx.py \
+            --model wkcn/TinyCLIP-ViT-8M-16-Text-3M-YFCC15M \
+            --revision 78ba87575a35049b13759cca5756ca2c7683daa9 \
+            --output artifacts/tinyclip-8m
+
+      - name: Experimentally quantize text tower and validate CPU parity
+        run: |
+          python tools/quantize_tinyclip_text.py \
+            --fp32 artifacts/tinyclip-8m/tinyclip_text.onnx \
+            --tokenizer artifacts/tinyclip-8m/tokenizer \
+            --output artifacts/tinyclip-8m/tinyclip_text_dynamic_int8.onnx
+
+      - name: Record artifact sizes and SHA-256 hashes
+        if: always()
+        run: |
+          find artifacts/tinyclip-8m -type f -printf '%s %p\\n' | sort -n
+          find artifacts/tinyclip-8m -type f -print0 | sort -z | xargs -0 sha256sum > artifacts/tinyclip-8m/SHA256SUMS.txt
+          cat artifacts/tinyclip-8m/SHA256SUMS.txt
+
+      - name: Upload reproducible TinyCLIP 8M export and diagnostics
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: tinyclip-8m-onnx-cpu-validated
+          path: artifacts/tinyclip-8m/
+          if-no-files-found: error
+          retention-days: 14
