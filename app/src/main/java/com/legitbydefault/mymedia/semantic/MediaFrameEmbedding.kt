@@ -61,7 +61,7 @@ internal object MediaFrameEmbedding {
         } else listOf(0)
 
         val frames = ArrayList<Bitmap>(sampleTimes.size)
-        try {
+        return try {
             sampleTimes.forEach { time ->
                 movie.setTime(time)
                 val bitmap = Bitmap.createBitmap(targetWidth, targetHeight, Bitmap.Config.ARGB_8888)
