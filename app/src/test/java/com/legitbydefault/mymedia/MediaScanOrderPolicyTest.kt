@@ -4,7 +4,7 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
-class MediaScanOrderPolicyTest {
+class MediaScanOrderPolicyAdditionalTest {
     @Test
     fun acceptsOnlyScansNewerThanTheLastCommittedScan() {
         assertTrue(MediaScanOrderPolicy.shouldCommit(200L, 100L))

@@ -8,7 +8,7 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertThrows
 import org.junit.Test
 
-class MediaStreamVerifierTest {
+class MediaStreamVerifierAdditionalTest {
     @Test
     fun verifiesAnExactCopy() {
         val original = ByteArray(256 * 1024 + 17) { (it % 251).toByte() }
