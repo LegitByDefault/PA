@@ -1,0 +1,47 @@
+package com.legitbydefault.mymedia
+
+import android.content.Context
+import android.net.Uri
+import androidx.documentfile.provider.DocumentFile
+import java.io.IOException
+
+object SafMediaOperations {
+    fun copyToTree(
+        context: Context,
+        sourceUri: Uri,
+        displayName: String,
+        mimeType: String,
+        treeUri: Uri
+    ): Uri {
+        requireValidDisplayName(displayName)
+        val root = DocumentFile.fromTreeUri(context, treeUri)
+            ?: throw IOException("The selected destination folder is unavailable.")
+        if (!root.canWrite()) throw IOException("Android did not grant write access to the destination folder.")
+        if (root.findFile(displayName) != null) {
+            throw IOException("A file named \"$displayName\" already exists in the destination folder.")
+        }
+        val destination = root.createFile(mimeType.ifBlank { "application/octet-stream" }, displayName)
+            ?: throw IOException("The destination provider could not create the file.")
+        try {
+            val input = context.contentResolver.openInputStream(sourceUri)
+                ?: throw IOException("The original file could not be opened.")
+            input.use { source ->
+                val output = context.contentResolver.openOutputStream(destination.uri, "w")
+                    ?: throw IOException("The destination file could not be opened for writing.")
+                output.use { target -> source.copyTo(target, bufferSize = 128 * 1024) }
+            }
+            return destination.uri
+        } catch (error: Exception) {
+            runCatching { destination.delete() }
+            throw error
+        }
+    }
+
+    internal fun requireValidDisplayName(name: String) {
+        require(name.isNotBlank()) { "A file name is required." }
+        require(name != "." && name != "..") { "That file name is not allowed." }
+        require(name.none { it == '/' || it == '\\' || it == '\u0000' }) {
+            "A file name cannot contain path separators or null characters."
+        }
+    }
+}
