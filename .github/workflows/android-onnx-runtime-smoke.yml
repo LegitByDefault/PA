@@ -5,6 +5,7 @@ on:
     branches: [ my-media-offline-foundation ]
     paths:
       - ".github/workflows/android-onnx-runtime-smoke.yml"
+      - ".github/scripts/run-android-onnx-smoke.sh"
       - ".github/workflows/publish-model-int4-bundle.yml"
       - "app/build.gradle.kts"
       - "app/src/main/java/com/legitbydefault/mymedia/semantic/**"
@@ -21,9 +22,6 @@ concurrency:
 
 jobs:
   android-runtime:
-    # Standard Ubuntu-hosted runners do not expose /dev/kvm. The emulator
-    # action therefore adds -accel off, which this emulator build rejects.
-    # macOS provides native Hypervisor.framework acceleration instead.
     runs-on: macos-26-intel
     timeout-minutes: 60
     steps:
@@ -94,24 +92,4 @@ jobs:
           emulator-boot-timeout: 900
           emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim -camera-back none
           disable-animations: true
-          script: |
-            wait_for_service() {
-              service="$1"
-              start=$(date +%s)
-              until adb shell service check "$service" | grep -q found; do
-                now=$(date +%s)
-                elapsed=$((now - start))
-                if [ "$elapsed" -ge 300 ]; then
-                  echo "Timed out waiting for Android service: $service"
-                  return 1
-                fi
-                sleep 2
-              done
-            }
-            wait_for_service package
-            wait_for_service activity
-            set +e
-            gradle --no-daemon --console=plain --stacktrace connectedDebugAndroidTest
-            STATUS=$?
-            adb logcat -d -s MyMediaORTSmoke:I AndroidRuntime:E OrtSession:E || true
-            exit "$STATUS"
+          script: bash .github/scripts/run-android-onnx-smoke.sh
