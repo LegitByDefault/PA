@@ -1,4 +1,6 @@
 name: Android build
+permissions:
+  contents: read
 on:
   push:
     branches: [ main, my-media-offline-foundation ]
@@ -13,11 +15,26 @@ concurrency:
 jobs:
   debug-build:
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: 35
     steps:
       - uses: actions/checkout@v4
+      - name: Download bundled offline visual model
+        if: github.ref == 'refs/heads/my-media-offline-foundation'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          ASSET_ID="$(gh api "repos/${GITHUB_REPOSITORY}/releases/tags/mymedia-model-tinyclip-39m-int4-v1" --jq '.assets[] | select(.name=="mymedia-tinyclip-39m-int4.zip") | .id')"
+          test -n "$ASSET_ID"
+          gh api "repos/${GITHUB_REPOSITORY}/releases/assets/${ASSET_ID}" -H "Accept: application/octet-stream" > /tmp/mymedia-model.zip
+          mkdir -p app/src/main/assets/model
+          unzip -q /tmp/mymedia-model.zip -d app/src/main/assets/model
+          test -s app/src/main/assets/model/tinyclip_image.onnx
+          test -s app/src/main/assets/model/tinyclip_text.onnx
+          test -s app/src/main/assets/model/tokenizer/vocab.json
+          test -s app/src/main/assets/model/tokenizer-fixtures.json
+
       - name: Check model and retrieval tool syntax
-        run: python3 -m py_compile tools/export_tinyclip_onnx.py tools/export_tinyclip_openclip_onnx.py tools/clip_tokenization.py tools/quantize_tinyclip_text.py tools/evaluate_tinyclip_retrieval.py tools/evaluate_tinyclip_cola.py
+        run: python3 -m py_compile tools/export_tinyclip_onnx.py tools/export_tinyclip_openclip_onnx.py tools/clip_tokenization.py tools/quantize_tinyclip_text.py tools/quantize_tinyclip_4bit.py tools/generate_clip_tokenizer_fixtures.py tools/evaluate_tinyclip_retrieval.py tools/evaluate_tinyclip_cola.py
       - uses: actions/setup-java@v4
         with:
           distribution: temurin
