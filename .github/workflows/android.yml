@@ -21,7 +21,6 @@ jobs:
       - uses: actions/checkout@v4
       - name: Find latest successful offline model bundle
         id: model-bundle
-        if: github.ref == 'refs/heads/my-media-offline-foundation'
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
@@ -47,7 +46,6 @@ jobs:
           echo "run_id=$RUN_ID" >> "$GITHUB_OUTPUT"
 
       - name: Download bundled offline visual model artifact
-        if: github.ref == 'refs/heads/my-media-offline-foundation'
         uses: actions/download-artifact@v4
         with:
           name: mymedia-tinyclip-39m-int4-bundle
@@ -57,7 +55,6 @@ jobs:
           path: artifacts/model-bundle
 
       - name: Install bundled offline model assets
-        if: github.ref == 'refs/heads/my-media-offline-foundation'
         run: |
           mkdir -p app/src/main/assets/model
           unzip -q artifacts/model-bundle/mymedia-tinyclip-39m-int4.zip -d app/src/main/assets/model

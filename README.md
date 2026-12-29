@@ -2,54 +2,72 @@
 
 A private, offline-first media library for Android and Windows 11 by Ragnarok / LegitByDefault.
 
+## Android
+
+The Android app is the active development priority. It currently includes:
+
+- MediaStore photo and video discovery without importing or duplicating the original media.
+- All / Photos / Videos / GIF / Favorites filters, album grouping, folder browsing, filename search, and sorting.
+- Full-screen image viewing, video playback, animated GIF viewing, and Android's system Sharesheet.
+- Locally stored favorites.
+- Rename, delete, copy, and move actions. Copy/move use Android's Storage Access Framework destination picker. Move copies first and deletes the source only after Android authorizes deletion; if authorization is declined, the original remains.
+- A persistent SQLite media catalog with incremental metadata updates and stale-scan protection.
+- Battery-aware, resumable on-device visual indexing for photos, representative video frames, and sampled GIF frames.
+- Filename and natural-language Visual search. Visual results are ranked locally against indexed media; existing type and Favorites filters still apply.
+- Settings for destination-folder access, index status, manual indexing, and retrying skipped items.
+- A detailed in-app Help section.
+
+The visual model and tokenizer are bundled with the app. Model inference, media indexing, and visual search run on-device. The first search or indexing batch may take longer while the model is loaded.
+
 ## Windows 11 companion
 
-A separate WPF desktop gallery is now present in `windows/MyMedia.Windows`. It lets the user select local folders, browse photos/GIFs/videos, filter by file type and name, keep favorites, open files, and show them in Explorer. It does not copy media when a folder is added. Pairing, Wi-Fi transfer/sync, and Bluetooth handoff are not yet implemented; see `docs/windows-companion-and-device-sync.md`.
+A separate WPF desktop gallery exists in `windows/MyMedia.Windows`. Its current foundation supports local folder roots, recursive photo/GIF/video scanning, filename/folder search, filters, favorites, rescanning, opening files, showing them in Explorer, copying paths, and folder settings.
+
+The Windows build and pairing/sync work are intentionally paused until Android reaches release readiness. Wi-Fi pairing, transfer/sync, and Bluetooth handoff are not implemented yet; see `docs/windows-companion-and-device-sync.md`.
 
 ## Privacy contract
 
-- The current Android build explicitly removes Android `INTERNET` and `ACCESS_NETWORK_STATE` permissions, including declarations contributed by libraries. This remains true until the opt-in local-LAN connection feature is implemented and reviewed.
-- CI inspects the packaged APK and fails if either network permission is present.
-- No accounts, analytics, ads, telemetry, cloud relay, remote upload, or remote inference. Future Wi-Fi pairing/sync will use direct private-LAN connections only and will require an explicit opt-in; Android will then need the broad socket permission, with code-level restrictions to paired private-LAN peers.
-- Media discovery reads original files through Android MediaStore; the app does not import or duplicate media into app-private storage.
-- Current gallery access is permission-based across accessible media, not yet limited by a user-selected folder list. Albums group files by their existing MediaStore folder/bucket.
-- The Share action hands the original file URI to Android's system Sharesheet; compatible installed targets (such as email or Bluetooth/nearby sharing) depend on the device.
-- Moving/copying files and a full folder/file browser are not implemented yet; see `docs/media-folder-and-file-management.md` for the planned behavior.
-- Media discovery and indexing run on-device using Android MediaStore.
-- Visual recognition and semantic search will use bundled local models.
+- The Android APK removes `INTERNET` and `ACCESS_NETWORK_STATE` permissions, including declarations contributed by libraries. CI inspects the packaged APK and fails if either permission is present.
+- No accounts, analytics, ads, telemetry, cloud relay, remote upload, or remote inference.
+- Media discovery reads original files through Android MediaStore. The app does not import or duplicate the user's media into app-private storage.
+- Gallery access is permission-based across media Android makes available to the app. Android 14 selected-media access is supported; unseen records are not purged when access is partial.
+- Copy/move destinations are selected through Android's folder picker and persistent SAF access. Original media is retained unless Android approves a requested delete.
+- Sharing hands the original file URI to Android's system Sharesheet. Compatible targets depend on the device.
+- Future Wi-Fi pairing/sync will be direct private-LAN connections, explicitly opted into and restricted to paired peers. Network permissions will not be added until that feature is implemented and reviewed.
 - No Google Play Services, Google ML Kit, Firebase, or Google Photos integration.
-
-## Build-time vs runtime
-
-Gradle downloads open-source build dependencies when compiling. Those dependencies are packaged into the APK. The installed app has no network permission and cannot make ordinary network connections. Android itself and other apps on the device remain outside this app's control.
 
 ## Current foundation
 
-- Windows 11 WPF companion gallery foundation in `windows/MyMedia.Windows`; separate Windows CI build is enabled.
-
-- Kotlin + Jetpack Compose.
-- Local photo/video discovery through MediaStore.
-- File-name search and All / Photos / Videos / GIF / Favorites filters.
-- Album grouping by MediaStore bucket.
-- Full-screen image viewing, system-handler playback for video/GIF, and Android share-sheet support.
-- Locally stored favorites and sorting by newest, oldest, or name.
-- About screen credits Developer: Ragnarok.
+- Kotlin, Jetpack Compose, JDK 17, Android SDK 35.
+- Local photo/video discovery and incremental metadata indexing.
+- Full-screen image viewer, Media3 video playback, and animated GIF playback.
+- Persistent local visual embeddings with a bundled TinyCLIP image/text encoder.
+- WorkManager background scanning and resumable embedding batches.
+- Android 10+ media permissions, including Android 14 selected-media access.
 - Dark charcoal interface with the MM mark.
-- Android 10+ permission declarations, including Android 14 selected-media access.
+- About screen credits Developer: Ragnarok.
 
 ## Build
 
-Windows 11: install the .NET 8 SDK and run `dotnet build windows/MyMedia.Windows/MyMedia.Windows.csproj --configuration Release`.
+### Android
 
-Android: open the project in Android Studio (JDK 17, Android SDK 35), allow Gradle to resolve build-time dependencies, then run the `app` configuration. A GitHub Actions workflow also assembles a debug APK on pushes to the development branch.
+Open the project in Android Studio with JDK 17 and Android SDK 35.
 
-## Roadmap
+The model weights are distributed as a build artifact rather than committed to Git. For a local build, download the latest successful `mymedia-tinyclip-39m-int4-bundle` artifact from the `Publish offline model bundle` GitHub Actions workflow, extract `mymedia-tinyclip-39m-int4.zip`, and place its contents in `app/src/main/assets/model/`. The Android GitHub Actions workflow performs this automatically for development-branch and main builds.
 
-1. Complete the Windows gallery and settings, then add secure LAN pairing, one-/two-way transfer and sync, and Bluetooth file handoff. See `docs/windows-companion-and-device-sync.md`.
+A successful debug build is not a release APK. Release signing, ARM64 device verification, and the user guide remain release gates.
 
-1. Improve thumbnail loading and add in-app animated GIF/video playback.
-2. Add multi-selection, delete, and richer album browsing.
-3. Persistent local index and incremental background scanning.
-4. Bundled on-device visual recognition model and searchable local labels.
-5. Semantic image search using a fully local model.
-6. Privacy review, device testing, signed APK, and user guide.
+### Windows 11
+
+Install the .NET 8 SDK and run:
+
+```powershell
+dotnet build windows/MyMedia.Windows/MyMedia.Windows.csproj --configuration Release
+```
+
+## Remaining work
+
+1. Complete Android emulator and ARM64 phone verification, including visual-search quality, indexing performance, GIF/video handling, and file operations.
+2. Complete release signing, final privacy/reliability review, and the Android user guide.
+3. Resume and finish the Windows companion, enable its CI build, and test it.
+4. Implement secure local Wi-Fi pairing, transfer/sync, and optional Bluetooth handoff.
