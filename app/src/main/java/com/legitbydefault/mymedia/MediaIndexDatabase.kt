@@ -42,11 +42,22 @@ class MediaIndexDatabase(context: Context) :
         // Schema changes must preserve local embeddings; add explicit migrations here.
     }
 
-    fun sync(items: List<MediaItem>, removeMissing: Boolean) {
+    fun sync(items: List<MediaItem>, removeMissing: Boolean, scanStartedAt: Long): Boolean {
         val db = writableDatabase
-        val generation = System.currentTimeMillis()
+        val generation = scanStartedAt
         db.beginTransaction()
         try {
+            val lastCommittedScan = db.query(
+                "index_meta", arrayOf("value"), "key = ?",
+                arrayOf("last_scan_started_at"), null, null, null
+            ).use { cursor ->
+                if (cursor.moveToFirst()) cursor.getString(0).toLongOrNull() ?: 0L else 0L
+            }
+            // A scan that began earlier must never overwrite a newer snapshot or delete its rows.
+            if (scanStartedAt <= lastCommittedScan) {
+                db.setTransactionSuccessful()
+                return false
+            }
             items.forEach { item ->
                 val uri = item.uri.toString()
                 val previous = db.query(
@@ -104,7 +115,13 @@ class MediaIndexDatabase(context: Context) :
                 put("value", System.currentTimeMillis().toString())
             }
             db.insertWithOnConflict("index_meta", null, meta, SQLiteDatabase.CONFLICT_REPLACE)
+            val scanMeta = ContentValues().apply {
+                put("key", "last_scan_started_at")
+                put("value", scanStartedAt.toString())
+            }
+            db.insertWithOnConflict("index_meta", null, scanMeta, SQLiteDatabase.CONFLICT_REPLACE)
             db.setTransactionSuccessful()
+            return true
         } finally {
             db.endTransaction()
         }

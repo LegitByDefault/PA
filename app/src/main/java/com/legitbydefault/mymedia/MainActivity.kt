@@ -150,7 +150,7 @@ private fun MyMediaApp() {
                     val scan = MediaStoreRepository(context).scanMedia()
                     val database = MediaIndexDatabase(context)
                     try {
-                        database.sync(scan.items, removeMissing = scan.complete && hasFullMediaAccess(context))
+                        database.sync(scan.items, removeMissing = scan.complete && hasFullMediaAccess(context), scanStartedAt = scan.scanStartedAt)
                         scan.items to database.stats()
                     } finally {
                         database.close()
@@ -192,6 +192,35 @@ private fun MyMediaApp() {
         try {
             MediaNamePolicy.requireValidDisplayName(newName)
             if (newName == item.name) return
+            val collision = context.contentResolver.query(
+                MediaStore.Images.Media.EXTERNAL_CONTENT_URI,
+                arrayOf(MediaStore.MediaColumns._ID),
+                "${MediaStore.MediaColumns.DISPLAY_NAME} = ? AND ${MediaStore.MediaColumns.RELATIVE_PATH} = ?",
+                arrayOf(newName, item.relativePath.orEmpty()),
+                null
+            )?.use { cursor ->
+                val idColumn = cursor.getColumnIndexOrThrow(MediaStore.MediaColumns._ID)
+                var found = false
+                while (cursor.moveToNext()) {
+                    if (cursor.getLong(idColumn) != item.id) { found = true; break }
+                }
+                found
+            } ?: false
+            val videoCollision = context.contentResolver.query(
+                MediaStore.Video.Media.EXTERNAL_CONTENT_URI,
+                arrayOf(MediaStore.MediaColumns._ID),
+                "${MediaStore.MediaColumns.DISPLAY_NAME} = ? AND ${MediaStore.MediaColumns.RELATIVE_PATH} = ?",
+                arrayOf(newName, item.relativePath.orEmpty()),
+                null
+            )?.use { cursor ->
+                val idColumn = cursor.getColumnIndexOrThrow(MediaStore.MediaColumns._ID)
+                var found = false
+                while (cursor.moveToNext()) {
+                    if (cursor.getLong(idColumn) != item.id) { found = true; break }
+                }
+                found
+            } ?: false
+            if (collision || videoCollision) throw IllegalArgumentException("A file with that name already exists in this folder.")
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
                 pendingRename = item to newName
                 val request = MediaStore.createWriteRequest(context.contentResolver, listOf(item.uri))
@@ -255,7 +284,13 @@ private fun MyMediaApp() {
                     openedMedia = null
                     refresh()
                 } else {
-                    Toast.makeText(context, "The file was not deleted.", Toast.LENGTH_SHORT).show()
+                    val wasMove = pendingMoveDelete
+                    pendingMoveDelete = false
+                    Toast.makeText(
+                        context,
+                        if (wasMove) "Copy created; original kept because Android did not delete it." else "The file was not deleted.",
+                        Toast.LENGTH_LONG
+                    ).show()
                 }
             }
         } catch (error: RecoverableSecurityException) {

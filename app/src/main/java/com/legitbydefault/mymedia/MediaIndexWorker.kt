@@ -32,7 +32,7 @@ class MediaIndexWorker(
             withContext(Dispatchers.IO) {
                 val database = MediaIndexDatabase(applicationContext)
                 try {
-                    database.sync(scan.items, removeMissing = scan.complete && hasFullMediaAccess(applicationContext))
+                    database.sync(scan.items, removeMissing = scan.complete && hasFullMediaAccess(applicationContext), scanStartedAt = scan.scanStartedAt)
                 } finally {
                     database.close()
                 }

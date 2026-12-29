@@ -6,13 +6,15 @@ import android.provider.MediaStore
 
 data class MediaScanResult(
     val items: List<MediaItem>,
-    val complete: Boolean
+    val complete: Boolean,
+    val scanStartedAt: Long
 )
 
 class MediaStoreRepository(private val context: Context) {
     fun loadMedia(): List<MediaItem> = scanMedia().items
 
     fun scanMedia(): MediaScanResult {
+        val scanStartedAt = System.currentTimeMillis()
         val resolver = context.contentResolver
         val results = mutableListOf<MediaItem>()
         var complete = true
@@ -84,6 +86,6 @@ class MediaStoreRepository(private val context: Context) {
                 }
             }
         }
-        return MediaScanResult(results.sortedByDescending { it.dateAdded }, complete)
+        return MediaScanResult(results.sortedByDescending { it.dateAdded }, complete, scanStartedAt)
     }
 }
