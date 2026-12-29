@@ -22,7 +22,9 @@ concurrency:
 
 jobs:
   android-runtime:
-    runs-on: ubuntu-latest
+    # Linux hosted runners lack KVM; TCG x86_64 boot never completes. Use
+    # native Apple Silicon virtualization and the matching Android ABI.
+    runs-on: macos-15
     timeout-minutes: 60
     steps:
       - uses: actions/checkout@v4
@@ -83,22 +85,22 @@ jobs:
         timeout-minutes: 15
         run: gradle --no-daemon --console=plain --stacktrace assembleDebugAndroidTest
 
+      - name: Verify native Apple Silicon virtualization
+        run: |
+          test "$(uname -m)" = "arm64"
+          sysctl -n kern.hv_support | grep -qx 1
+
       - name: Run tokenizer parity and ONNX Runtime CPU tests in Android emulator
-        timeout-minutes: 30
+        timeout-minutes: 15
         uses: reactivecircus/android-emulator-runner@v2
-        env:
-          # GitHub-hosted Linux runners may not expose KVM. The emulator action
-          # then starts with -accel off; Android Emulator requires this opt-in
-          # to use its TCG software CPU backend instead of exiting immediately.
-          ANDROID_I_WANT_MY_TCG: "yes"
         with:
           api-level: 34
-          arch: x86_64
+          arch: arm64-v8a
           profile: pixel_2
           target: default
           cores: 4
           ram-size: 4096M
-          emulator-boot-timeout: 900
+          emulator-boot-timeout: 300
           emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim -camera-back none
           disable-animations: true
           script: bash .github/scripts/run-android-onnx-smoke.sh
