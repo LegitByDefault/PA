@@ -45,12 +45,14 @@ jobs:
             --output artifacts/tinyclip/tinyclip_text_dynamic_int8.onnx
 
       - name: Record artifact sizes and SHA-256 hashes
+        if: always()
         run: |
           find artifacts/tinyclip -type f -printf '%s %p\n' | sort -n
           find artifacts/tinyclip -type f -print0 | sort -z | xargs -0 sha256sum > artifacts/tinyclip/SHA256SUMS.txt
           cat artifacts/tinyclip/SHA256SUMS.txt
 
-      - name: Upload reproducible TinyCLIP export
+      - name: Upload reproducible TinyCLIP export and quantization diagnostics
+        if: always()
         uses: actions/upload-artifact@v4
         with:
           name: tinyclip-39m-onnx-cpu-validated
