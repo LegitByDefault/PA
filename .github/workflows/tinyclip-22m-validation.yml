@@ -75,9 +75,9 @@ jobs:
         uses: actions/download-artifact@v4
         with:
           name: tinyclip-39m-onnx-cpu-validated
-          repository: @@GITHUB_REPO@@
+          repository: ${{ github.repository }}
           run-id: 52443165305
-          github-token: @@GITHUB_TOKEN@@
+          github-token: ${{ github.token }}
           path: artifacts/tinyclip-39m
 
       - name: Install retrieval benchmark dependencies
