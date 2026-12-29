@@ -86,6 +86,11 @@ jobs:
       - name: Run tokenizer parity and ONNX Runtime CPU tests in Android emulator
         timeout-minutes: 30
         uses: reactivecircus/android-emulator-runner@v2
+        env:
+          # GitHub-hosted Linux runners may not expose KVM. The emulator action
+          # then starts with -accel off; Android Emulator requires this opt-in
+          # to use its TCG software CPU backend instead of exiting immediately.
+          ANDROID_I_WANT_MY_TCG: "yes"
         with:
           api-level: 34
           arch: x86_64
