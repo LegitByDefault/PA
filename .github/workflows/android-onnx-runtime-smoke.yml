@@ -24,7 +24,7 @@ jobs:
     # Standard Ubuntu-hosted runners do not expose /dev/kvm. The emulator
     # action therefore adds -accel off, which this emulator build rejects.
     # macOS provides native Hypervisor.framework acceleration instead.
-    runs-on: macos-15
+    runs-on: macos-26-intel
     timeout-minutes: 60
     steps:
       - uses: actions/checkout@v4
@@ -86,7 +86,7 @@ jobs:
         uses: reactivecircus/android-emulator-runner@v2
         with:
           api-level: 34
-          arch: arm64-v8a
+          arch: x86_64
           profile: pixel_2
           target: default
           cores: 4
