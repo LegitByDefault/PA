@@ -11,8 +11,13 @@ data class InstalledModelFiles(
     val imageModel: File,
     val textModel: File,
     val modelId: String,
-    val revision: String
-)
+    val revision: String,
+    val imageSha256: String,
+    val textSha256: String
+) {
+    val modelKey: String
+        get() = "$modelId@$revision:$imageSha256:$textSha256"
+}
 
 /** Extracts the bundled ONNX files into app-private storage and verifies pinned SHA-256 hashes. */
 object ModelAssetInstaller {
@@ -46,8 +51,8 @@ object ModelAssetInstaller {
         if (
             marker.isFile &&
             marker.readText() == expectedMarker &&
-            imageFile.length() == expectedImageBytes &&
-            textFile.length() == expectedTextBytes
+            ModelAssetIntegrity.matches(imageFile, expectedImageBytes, imageHash) &&
+            ModelAssetIntegrity.matches(textFile, expectedTextBytes, textHash)
         ) {
             return InstalledModelFiles(imageFile, textFile, modelId, revision, imageHash, textHash)
         }
@@ -78,7 +83,7 @@ object ModelAssetInstaller {
             throw error
         }
 
-        InstalledModelFiles(imageFile, textFile, modelId, revision)
+        InstalledModelFiles(imageFile, textFile, modelId, revision, imageHash, textHash)
     }
 
     private fun readExpectedHashes(context: Context): Map<String, String> {
