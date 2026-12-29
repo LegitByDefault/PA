@@ -1,0 +1,78 @@
+package com.legitbydefault.mymedia
+
+import android.net.Uri
+import androidx.test.ext.junit.runners.AndroidJUnit4
+import androidx.test.platform.app.InstrumentationRegistry
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import org.junit.runner.RunWith
+
+@RunWith(AndroidJUnit4::class)
+class MediaIndexDatabaseTest {
+    @Test
+    fun storesRanksAndInvalidatesEmbeddingsWhenMediaChanges() {
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        context.deleteDatabase(DATABASE_NAME)
+        val database = MediaIndexDatabase(context)
+        val uri = Uri.parse("content://media/external/images/media/7001")
+        val original = MediaItem(
+            id = 7001L,
+            uri = uri,
+            name = "red-car.jpg",
+            mimeType = "image/jpeg",
+            dateAdded = 100L,
+            bucketId = "camera",
+            bucketName = "Camera",
+            relativePath = "DCIM/Camera/",
+            kind = MediaKind.PHOTO,
+            dateModified = 200L,
+            sizeBytes = 300L
+        )
+        try {
+            assertTrue(database.sync(listOf(original), removeMissing = false, scanStartedAt = 1_000L))
+            assertEquals(1, database.pendingEmbeddingItems(MODEL_KEY).size)
+
+            assertTrue(
+                database.storeEmbedding(
+                    uri.toString(),
+                    original.dateModified,
+                    original.sizeBytes,
+                    MODEL_KEY,
+                    floatArrayOf(1f, 0f, 0f)
+                )
+            )
+            val hits = database.searchEmbeddings(floatArrayOf(1f, 0f, 0f), MODEL_KEY)
+            assertEquals(1, hits.size)
+            assertEquals(uri, hits.single().item.uri)
+            assertEquals(1, database.stats().indexedEmbeddingCount)
+
+            val changed = original.copy(name = "blue-car.jpg", dateModified = 201L, sizeBytes = 301L)
+            assertTrue(database.sync(listOf(changed), removeMissing = false, scanStartedAt = 2_000L))
+            assertTrue(database.searchEmbeddings(floatArrayOf(1f, 0f, 0f), MODEL_KEY).isEmpty())
+            assertEquals(1, database.pendingEmbeddingItems(MODEL_KEY).size)
+
+            assertTrue(
+                database.markEmbeddingFailed(
+                    uri.toString(),
+                    changed.dateModified,
+                    changed.sizeBytes,
+                    MODEL_KEY
+                )
+            )
+            assertEquals(1, database.stats().failedEmbeddingCount)
+            assertTrue(database.pendingEmbeddingItems(MODEL_KEY).isEmpty())
+
+            assertFalse(database.sync(listOf(original), removeMissing = false, scanStartedAt = 1_500L))
+        } finally {
+            database.close()
+            context.deleteDatabase(DATABASE_NAME)
+        }
+    }
+
+    companion object {
+        private const val DATABASE_NAME = "my_media_index.db"
+        private const val MODEL_KEY = "tinyclip-test-model"
+    }
+}
