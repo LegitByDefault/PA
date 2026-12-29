@@ -620,7 +620,7 @@ private fun MyMediaApp() {
                     media.mapTo(HashSet()) { it.uri.toString() }
                 }
                 val searchSource = if (visualSearchMode && query.isNotBlank()) {
-                    MediaSearchResultPolicy.onlyCurrentlyAccessible(visualResults.orEmpty(), accessibleUris)
+                    MediaSearchResultPolicy.onlyCurrentlyAccessible(visualResults.orEmpty(), accessibleUris) { it.uri.toString() }
                 } else media
                 val filtered = searchSource.filter { item ->
                     val typeMatch = when (selectedFilter) {

@@ -1,9 +1,10 @@
 package com.legitbydefault.mymedia
 
-/** Prevents cached search-index rows from exposing media outside current Android grants. */
+/** Filters cached search results against the media URIs currently granted by Android. */
 internal object MediaSearchResultPolicy {
-    fun onlyCurrentlyAccessible(
-        results: List<MediaItem>,
-        accessibleUris: Set<String>
-    ): List<MediaItem> = results.filter { it.uri.toString() in accessibleUris }
+    fun <T> onlyCurrentlyAccessible(
+        results: List<T>,
+        accessibleUris: Set<String>,
+        uriOf: (T) -> String
+    ): List<T> = results.filter { uriOf(it) in accessibleUris }
 }

@@ -1,35 +1,22 @@
 package com.legitbydefault.mymedia
 
-import android.net.Uri
 import org.junit.Assert.assertEquals
 import org.junit.Test
 
 class MediaSearchResultPolicyTest {
     @Test
     fun visualResultsAreLimitedToCurrentlyAccessibleMediaAndKeepRankOrder() {
-        val first = item("content://media/1")
-        val inaccessible = item("content://media/2")
-        val third = item("content://media/3")
-
-        val visible = MediaSearchResultPolicy.onlyCurrentlyAccessible(
-            listOf(first, inaccessible, third),
-            setOf(first.uri.toString(), third.uri.toString())
+        val results = listOf(
+            "content://media/1" to "first",
+            "content://media/2" to "inaccessible",
+            "content://media/3" to "third"
         )
 
-        assertEquals(listOf(first, third), visible)
-    }
+        val visible = MediaSearchResultPolicy.onlyCurrentlyAccessible(
+            results,
+            setOf("content://media/1", "content://media/3")
+        ) { it.first }
 
-    private fun item(uri: String) = MediaItem(
-        id = uri.substringAfterLast('/').toLong(),
-        uri = Uri.parse(uri),
-        name = "item.jpg",
-        mimeType = "image/jpeg",
-        dateAdded = 1L,
-        bucketId = null,
-        bucketName = null,
-        relativePath = null,
-        kind = MediaKind.PHOTO,
-        dateModified = 1L,
-        sizeBytes = 100L
-    )
+        assertEquals(listOf(results[0], results[2]), visible)
+    }
 }
