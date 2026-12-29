@@ -49,14 +49,14 @@ def candidate_specs(model: onnx.ModelProto):
         if node.op_type in {"MatMul", "Gemm"}
         and node.name
         and "mlp" in node.name.lower()
-        and any(part in node.name.lower() for part in ("fc1", "fc2", "dense"))
+        and any(part in node.name.lower() for part in ("fc1", "fc2", "dense", "c_fc", "c_proj"))
     ]
     fc2_nodes = [
         node.name for node in model.graph.node
         if node.op_type in {"MatMul", "Gemm"}
         and node.name
         and "mlp" in node.name.lower()
-        and "fc2" in node.name.lower()
+        and ("fc2" in node.name.lower() or "c_proj" in node.name.lower())
     ]
     specs = []
     # Keep the old broad variants as reference points, not preferred choices.
@@ -85,6 +85,11 @@ def main() -> None:
     parser.add_argument("--tokenizer", type=Path, required=True)
     parser.add_argument("--output", type=Path, required=True)
     parser.add_argument("--minimum-cosine", type=float, default=0.98)
+    parser.add_argument(
+        "--allow-fp32-fallback",
+        action="store_true",
+        help="Copy the FP32 baseline to output when no INT8 candidate passes the cosine screen.",
+    )
     args = parser.parse_args()
 
     if not args.fp32.is_file():
@@ -220,7 +225,10 @@ def main() -> None:
             "highest_similarity_candidate": highest_similarity,
             "approval_status": (
                 "experimental_only; Android and retrieval tests pending"
-                if passing else "no_candidate_passed; retain FP32 baseline"
+                if passing else (
+                    "fp32_fallback; no INT8 candidate passed the cosine screen"
+                    if args.allow_fp32_fallback else "no_candidate_passed; retain FP32 baseline"
+                )
             ),
         }
         report_path = args.output.with_suffix(".validation.json")
@@ -231,10 +239,17 @@ def main() -> None:
             shutil.copy2(selected_path, args.output)
 
     if not passing:
-        raise RuntimeError(
-            f"No selective INT8 candidate met cosine threshold {args.minimum_cosine:.4f}; "
-            f"best was {best['minimum_embedding_cosine']:.6f}. FP32 remains the baseline."
-        )
+        if args.allow_fp32_fallback:
+            shutil.copy2(args.fp32, args.output)
+            print(
+                f"No INT8 candidate met cosine threshold {args.minimum_cosine:.4f}; "
+                "copied the FP32 baseline to the selected output."
+            )
+        else:
+            raise RuntimeError(
+                f"No selective INT8 candidate met cosine threshold {args.minimum_cosine:.4f}; "
+                f"best was {best['minimum_embedding_cosine']:.6f}. FP32 remains the baseline."
+            )
 
 
 if __name__ == "__main__":

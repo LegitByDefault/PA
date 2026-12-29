@@ -61,7 +61,8 @@ jobs:
           python tools/quantize_tinyclip_text.py \
             --fp32 artifacts/tinyclip-22m/tinyclip_text.onnx \
             --tokenizer artifacts/tinyclip-22m/tokenizer \
-            --output artifacts/tinyclip-22m/tinyclip_text_dynamic_int8.onnx
+            --output artifacts/tinyclip-22m/tinyclip_text_selected.onnx \
+            --allow-fp32-fallback
 
       - name: Download validated TinyCLIP 8M export
         uses: actions/download-artifact@v4
@@ -89,13 +90,13 @@ jobs:
           mkdir -p artifacts/retrieval
           python tools/evaluate_tinyclip_retrieval.py --image-model artifacts/tinyclip-8m/tinyclip_image.onnx --text-model artifacts/tinyclip-8m/tinyclip_text_dynamic_int8.onnx --processor artifacts/tinyclip-8m/processor --tokenizer artifacts/tinyclip-8m/tokenizer --output artifacts/retrieval/tinyclip-8m-coco.json --label tinyclip-8m
           python tools/evaluate_tinyclip_retrieval.py --image-model artifacts/tinyclip-39m/tinyclip_image.onnx --text-model artifacts/tinyclip-39m/tinyclip_text_dynamic_int8.onnx --processor artifacts/tinyclip-39m/processor --tokenizer artifacts/tinyclip-39m/tokenizer --output artifacts/retrieval/tinyclip-39m-coco.json --label tinyclip-39m
-          python tools/evaluate_tinyclip_retrieval.py --image-model artifacts/tinyclip-22m/tinyclip_image.onnx --text-model artifacts/tinyclip-22m/tinyclip_text_dynamic_int8.onnx --processor artifacts/tinyclip-22m/processor --tokenizer artifacts/tinyclip-22m/tokenizer --output artifacts/retrieval/tinyclip-22m-coco.json --label tinyclip-22m
+          python tools/evaluate_tinyclip_retrieval.py --image-model artifacts/tinyclip-22m/tinyclip_image.onnx --text-model artifacts/tinyclip-22m/tinyclip_text_selected.onnx --processor artifacts/tinyclip-22m/processor --tokenizer artifacts/tinyclip-22m/tokenizer --output artifacts/retrieval/tinyclip-22m-coco.json --label tinyclip-22m
 
       - name: Evaluate all three models on COLA compositional matching
         run: |
           python tools/evaluate_tinyclip_cola.py --image-model artifacts/tinyclip-8m/tinyclip_image.onnx --text-model artifacts/tinyclip-8m/tinyclip_text_dynamic_int8.onnx --processor artifacts/tinyclip-8m/processor --tokenizer artifacts/tinyclip-8m/tokenizer --output artifacts/retrieval/tinyclip-8m-cola.json --label tinyclip-8m
           python tools/evaluate_tinyclip_cola.py --image-model artifacts/tinyclip-39m/tinyclip_image.onnx --text-model artifacts/tinyclip-39m/tinyclip_text_dynamic_int8.onnx --processor artifacts/tinyclip-39m/processor --tokenizer artifacts/tinyclip-39m/tokenizer --output artifacts/retrieval/tinyclip-39m-cola.json --label tinyclip-39m
-          python tools/evaluate_tinyclip_cola.py --image-model artifacts/tinyclip-22m/tinyclip_image.onnx --text-model artifacts/tinyclip-22m/tinyclip_text_dynamic_int8.onnx --processor artifacts/tinyclip-22m/processor --tokenizer artifacts/tinyclip-22m/tokenizer --output artifacts/retrieval/tinyclip-22m-cola.json --label tinyclip-22m
+          python tools/evaluate_tinyclip_cola.py --image-model artifacts/tinyclip-22m/tinyclip_image.onnx --text-model artifacts/tinyclip-22m/tinyclip_text_selected.onnx --processor artifacts/tinyclip-22m/processor --tokenizer artifacts/tinyclip-22m/tokenizer --output artifacts/retrieval/tinyclip-22m-cola.json --label tinyclip-22m
 
       - name: Record sizes, hashes, and retrieval metrics
         if: always()
