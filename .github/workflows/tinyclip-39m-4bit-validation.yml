@@ -52,6 +52,7 @@ jobs:
             --fp32 artifacts/tinyclip-39m/tinyclip_image.onnx \
             --output artifacts/tinyclip-39m/tinyclip_image_q4_selected.onnx \
             --tower image \
+            --minimum-cosine 0.97 \
             --processor artifacts/tinyclip-39m/processor \
             --tokenizer artifacts/tinyclip-39m/tokenizer
 
