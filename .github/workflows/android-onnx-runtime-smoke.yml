@@ -95,10 +95,21 @@ jobs:
           emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim -camera-back none
           disable-animations: true
           script: |
-            timeout 300 bash -c 'until adb shell service check package | grep -q found; do sleep 2; done'
-            timeout 300 bash -c 'until adb shell service check activity | grep -q found; do sleep 2; done'
+            wait_for_service() {
+              service="$1"
+              start=$SECONDS
+              until adb shell service check "$service" | grep -q found; do
+                if (( SECONDS - start >= 300 )); then
+                  echo "Timed out waiting for Android service: $service"
+                  return 1
+                fi
+                sleep 2
+              done
+            }
+            wait_for_service package
+            wait_for_service activity
             set +e
-            timeout 900 gradle --no-daemon --console=plain --stacktrace connectedDebugAndroidTest
+            gradle --no-daemon --console=plain --stacktrace connectedDebugAndroidTest
             STATUS=$?
             adb logcat -d -s MyMediaORTSmoke:I AndroidRuntime:E OrtSession:E || true
             exit "$STATUS"
