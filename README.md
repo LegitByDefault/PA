@@ -17,6 +17,8 @@ The Android app is the active development priority. It currently includes:
 - Settings for destination-folder access, index status, manual indexing, and retrying skipped items.
 - A detailed in-app Help section.
 
+See [the Android user guide](docs/android-user-guide.md) for setup, search, file operations, indexing, and troubleshooting. Release signing instructions are in [docs/release-signing.md](docs/release-signing.md).
+
 The visual model and tokenizer are bundled with the app. Model inference, media indexing, and visual search run on-device. The first search or indexing batch may take longer while the model is loaded.
 
 ## Windows 11 companion
