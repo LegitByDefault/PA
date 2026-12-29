@@ -124,3 +124,21 @@ The 8M and 39M candidates were evaluated on the same deterministic sample of 100
 | Text-to-image Recall@10 | 99.0% | 99.6% |
 
 The 39M model has the higher top-1 text-to-image score, while the 8M model is close at Recall@5 with substantially smaller graph files. This small paired-caption benchmark does not establish compositional retrieval quality or performance on personal photos. The 210-pair COLA multiobjects test has been added to measure correct matching when objects, attributes, and spatial relations are swapped between image/caption pairs. No model is approved until that result, broader corpus testing, and Android runtime validation are reviewed.
+
+
+## Short-keyword and compositional results (2026-12-29)
+
+The 100-image COCO screen was also evaluated with short keyword queries derived from the paired captions (common filler words removed; up to eight content words retained). Raw keyword queries outperformed the `a photo of` prefix on top-1 retrieval for both candidates:
+
+| Metric | TinyCLIP 8M | TinyCLIP 39M |
+|---|---:|---:|
+| Raw keyword Recall@1 | 72.2% | 81.2% |
+| Raw keyword Recall@5 | 97.0% | 98.6% |
+| `a photo of` keyword Recall@1 | 70.6% | 80.0% |
+| `a photo of` keyword Recall@5 | 96.4% | 98.8% |
+
+The COLA multiobjects benchmark revealed a harder weakness. TinyCLIP 8M achieved 31.0% pair accuracy and 61.9% per-image assignment accuracy on raw captions; TinyCLIP 39M achieved 42.9% and 68.1%, respectively. Prefix variants changed these results only marginally (best 8M pair accuracy 33.3%; best 39M 42.9%). This is not strong enough to approve either model without further evaluation.
+
+## Additional candidate: TinyCLIP 22M/32 + Text-10M
+
+The MIT-licensed TinyCLIP auto-pruned ViT-22M/32 + Text-10M LAION-400M checkpoint is now in the evaluation pipeline. Its model-zoo listing reports 53.7% ImageNet top-1, 1.9G MACs, and a 114 MB checkpoint. The source repository and checkpoint are pinned; the exporter verifies OpenCLIP/Hugging Face tokenizer parity, image-preprocessing parity, PyTorch/ONNX output parity, and ONNX Runtime CPU execution. The candidate will be compared with 8M and 39M on identical COCO and COLA samples. It is not selected yet.

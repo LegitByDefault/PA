@@ -17,7 +17,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - name: Check model and retrieval tool syntax
-        run: python3 -m py_compile tools/export_tinyclip_onnx.py tools/quantize_tinyclip_text.py tools/evaluate_tinyclip_retrieval.py tools/evaluate_tinyclip_cola.py
+        run: python3 -m py_compile tools/export_tinyclip_onnx.py tools/export_tinyclip_openclip_onnx.py tools/quantize_tinyclip_text.py tools/evaluate_tinyclip_retrieval.py tools/evaluate_tinyclip_cola.py
       - uses: actions/setup-java@v4
         with:
           distribution: temurin

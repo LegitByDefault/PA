@@ -76,13 +76,10 @@ def encode_texts(session: ort.InferenceSession, tokenizer: Any, texts: list[str]
             max_length=77,
             return_tensors="np",
         )
-        output = session.run(
-            ["text_embedding"],
-            {
-                "input_ids": tokens["input_ids"].astype(np.int64, copy=False),
-                "attention_mask": tokens["attention_mask"].astype(np.int64, copy=False),
-            },
-        )[0]
+        feed = {"input_ids": tokens["input_ids"].astype(np.int64, copy=False)}
+        if any(item.name == "attention_mask" for item in session.get_inputs()):
+            feed["attention_mask"] = tokens["attention_mask"].astype(np.int64, copy=False)
+        output = session.run(["text_embedding"], feed)[0]
         vectors.append(output)
     return normalize(np.concatenate(vectors, axis=0))
 

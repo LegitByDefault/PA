@@ -1,0 +1,117 @@
+name: TinyCLIP 22M model evaluation
+
+on:
+  push:
+    branches: [ my-media-offline-foundation ]
+    paths:
+      - ".github/workflows/tinyclip-22m-validation.yml"
+      - "tools/export_tinyclip_openclip_onnx.py"
+      - "tools/quantize_tinyclip_text.py"
+      - "tools/evaluate_tinyclip_retrieval.py"
+      - "tools/evaluate_tinyclip_cola.py"
+      - "tools/requirements-tinyclip-openclip.txt"
+      - "tools/requirements-retrieval.txt"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  actions: read
+
+concurrency:
+  group: my-media-tinyclip-22m-export
+  cancel-in-progress: false
+
+jobs:
+  export-and-evaluate:
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: Fetch pinned TinyCLIP source
+        run: |
+          git clone --filter=blob:none --no-checkout https://github.com/wkcn/TinyCLIP.git third_party/TinyCLIP
+          git -C third_party/TinyCLIP fetch --depth 1 origin ad981bf308f007c4a47c1b34786cc90bbfd2c43c
+          git -C third_party/TinyCLIP checkout --detach FETCH_HEAD
+          test "$(git -C third_party/TinyCLIP rev-parse HEAD)" = "ad981bf308f007c4a47c1b34786cc90bbfd2c43c"
+
+      - name: Install pinned TinyCLIP OpenCLIP export dependencies
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install -r tools/requirements-tinyclip-openclip.txt
+
+      - name: Export TinyCLIP 22M/32 image and text towers
+        run: |
+          python tools/export_tinyclip_openclip_onnx.py \
+            --tinyclip-source third_party/TinyCLIP \
+            --output artifacts/tinyclip-22m
+
+      - name: Preserve model license and remove original checkpoint after recording its hash
+        run: |
+          cp third_party/TinyCLIP/LICENSE artifacts/tinyclip-22m/TinyCLIP-LICENSE.txt
+          rm -f artifacts/tinyclip-22m/tinyclip-22m-checkpoint.pt
+
+      - name: Experimentally quantize the 22M text tower
+        run: |
+          python tools/quantize_tinyclip_text.py \
+            --fp32 artifacts/tinyclip-22m/tinyclip_text.onnx \
+            --tokenizer artifacts/tinyclip-22m/tokenizer \
+            --output artifacts/tinyclip-22m/tinyclip_text_dynamic_int8.onnx
+
+      - name: Download validated TinyCLIP 8M export
+        uses: actions/download-artifact@v4
+        with:
+          name: tinyclip-8m-onnx-retrieval-evaluation
+          repository: ${{ github.repository }}
+          run-id: 52451508311
+          github-token: ${{ github.token }}
+          path: artifacts
+
+      - name: Download validated TinyCLIP 39M export
+        uses: actions/download-artifact@v4
+        with:
+          name: tinyclip-39m-onnx-cpu-validated
+          repository: @@GITHUB_REPO@@
+          run-id: 52443165305
+          github-token: @@GITHUB_TOKEN@@
+          path: artifacts/tinyclip-39m
+
+      - name: Install retrieval benchmark dependencies
+        run: python -m pip install -r tools/requirements-retrieval.txt
+
+      - name: Evaluate all three models on COCO retrieval
+        run: |
+          mkdir -p artifacts/retrieval
+          python tools/evaluate_tinyclip_retrieval.py --image-model artifacts/tinyclip-8m/tinyclip_image.onnx --text-model artifacts/tinyclip-8m/tinyclip_text_dynamic_int8.onnx --processor artifacts/tinyclip-8m/processor --tokenizer artifacts/tinyclip-8m/tokenizer --output artifacts/retrieval/tinyclip-8m-coco.json --label tinyclip-8m
+          python tools/evaluate_tinyclip_retrieval.py --image-model artifacts/tinyclip-39m/tinyclip_image.onnx --text-model artifacts/tinyclip-39m/tinyclip_text_dynamic_int8.onnx --processor artifacts/tinyclip-39m/processor --tokenizer artifacts/tinyclip-39m/tokenizer --output artifacts/retrieval/tinyclip-39m-coco.json --label tinyclip-39m
+          python tools/evaluate_tinyclip_retrieval.py --image-model artifacts/tinyclip-22m/tinyclip_image.onnx --text-model artifacts/tinyclip-22m/tinyclip_text_dynamic_int8.onnx --processor artifacts/tinyclip-22m/processor --tokenizer artifacts/tinyclip-22m/tokenizer --output artifacts/retrieval/tinyclip-22m-coco.json --label tinyclip-22m
+
+      - name: Evaluate all three models on COLA compositional matching
+        run: |
+          python tools/evaluate_tinyclip_cola.py --image-model artifacts/tinyclip-8m/tinyclip_image.onnx --text-model artifacts/tinyclip-8m/tinyclip_text_dynamic_int8.onnx --processor artifacts/tinyclip-8m/processor --tokenizer artifacts/tinyclip-8m/tokenizer --output artifacts/retrieval/tinyclip-8m-cola.json --label tinyclip-8m
+          python tools/evaluate_tinyclip_cola.py --image-model artifacts/tinyclip-39m/tinyclip_image.onnx --text-model artifacts/tinyclip-39m/tinyclip_text_dynamic_int8.onnx --processor artifacts/tinyclip-39m/processor --tokenizer artifacts/tinyclip-39m/tokenizer --output artifacts/retrieval/tinyclip-39m-cola.json --label tinyclip-39m
+          python tools/evaluate_tinyclip_cola.py --image-model artifacts/tinyclip-22m/tinyclip_image.onnx --text-model artifacts/tinyclip-22m/tinyclip_text_dynamic_int8.onnx --processor artifacts/tinyclip-22m/processor --tokenizer artifacts/tinyclip-22m/tokenizer --output artifacts/retrieval/tinyclip-22m-cola.json --label tinyclip-22m
+
+      - name: Record sizes, hashes, and retrieval metrics
+        if: always()
+        run: |
+          mkdir -p artifacts/tinyclip-22m artifacts/retrieval
+          find artifacts/tinyclip-22m -type f -printf '%s %p\n' | sort -n
+          find artifacts/tinyclip-22m artifacts/retrieval -type f -print0 | sort -z | xargs -0 -r sha256sum > artifacts/tinyclip-22m/EVALUATION-SHA256SUMS.txt
+          cat artifacts/tinyclip-22m/EVALUATION-SHA256SUMS.txt
+          for report in artifacts/retrieval/*.json; do test -f "$report" && cat "$report"; done
+
+      - name: Upload TinyCLIP 22M export and three-model comparison
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: tinyclip-22m-onnx-retrieval-evaluation
+          path: |
+            artifacts/tinyclip-22m/
+            artifacts/retrieval/
+          if-no-files-found: error
+          retention-days: 14

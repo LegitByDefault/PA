@@ -102,15 +102,10 @@ def main() -> None:
                 max_length=77,
                 return_tensors="np",
             )
-            vectors.append(
-                text_session.run(
-                    ["text_embedding"],
-                    {
-                        "input_ids": tokens["input_ids"].astype(np.int64, copy=False),
-                        "attention_mask": tokens["attention_mask"].astype(np.int64, copy=False),
-                    },
-                )[0]
-            )
+            feed = {"input_ids": tokens["input_ids"].astype(np.int64, copy=False)}
+            if any(item.name == "attention_mask" for item in text_session.get_inputs()):
+                feed["attention_mask"] = tokens["attention_mask"].astype(np.int64, copy=False)
+            vectors.append(text_session.run(["text_embedding"], feed)[0])
         return normalize(np.concatenate(vectors, axis=0))
 
     def score_template(text_vectors: np.ndarray) -> dict[str, float]:

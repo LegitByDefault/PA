@@ -1,0 +1,13 @@
+--extra-index-url https://download.pytorch.org/whl/cpu
+torch==2.5.1+cpu
+torchvision==0.20.1+cpu
+transformers==4.49.0
+onnx==1.17.0
+onnxruntime==1.20.1
+Pillow==11.1.0
+timm==1.0.15
+regex==2024.11.6
+ftfy==6.3.1
+tqdm==4.67.1
+huggingface_hub==0.29.3
+psutil==6.1.1

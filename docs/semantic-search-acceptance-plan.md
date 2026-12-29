@@ -121,3 +121,17 @@ A deterministic 100-image sample from the COCO 2017 validation split was used wi
 | Text-to-image median rank | 1 | 1 |
 
 This is a promising baseline, not the release acceptance test. COCO paired captions are not graded judgments of personal-library relevance and do not adequately isolate color/object binding or spatial relationships. A second screen uses the 210-pair COLA multiobjects split, where each pair swaps objects, attributes, or relations between two images and two captions. Both models are evaluated with pair accuracy requiring both assignments to rank correctly.
+
+
+### Short-keyword and compositional follow-up results
+
+The same COCO sample was transformed into short keyword queries by removing common filler words and retaining up to eight content words from each caption. Raw keyword phrases performed better than prefixing them with `a photo of`:
+
+| Model | Raw keyword R@1 | Raw keyword R@5 | `a photo of` R@1 | `a photo of` R@5 |
+|---|---:|---:|---:|---:|
+| TinyCLIP 8M | 0.722 | 0.970 | 0.706 | 0.964 |
+| TinyCLIP 39M | 0.812 | 0.986 | 0.800 | 0.988 |
+
+COLA prompt-template comparison did not materially solve compositional matching. TinyCLIP 8M reached 33.3% pair accuracy / 62.9% individual assignment accuracy with `a photo showing`; TinyCLIP 39M performed best on raw captions at 42.9% pair accuracy / 68.1% individual assignment accuracy. Prompt prefixes should not be hard-coded as a universal improvement.
+
+A third MIT-licensed candidate, TinyCLIP ViT-22M/32 + Text-10M, has been added to the evaluation pipeline. It is reported at 53.7% ImageNet top-1 and 1.9G MACs with a 114 MB checkpoint. Its export, tokenizer parity, image-preprocessing parity, COCO short-query retrieval, and COLA compositional results must pass before model selection.
