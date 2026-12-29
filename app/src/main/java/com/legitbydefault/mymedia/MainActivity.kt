@@ -115,8 +115,23 @@ private fun MyMediaApp() {
     var selectedSort by remember { mutableStateOf("Newest") }
     var showSortMenu by remember { mutableStateOf(false) }
 
+    var mediaRefreshToken by remember { mutableIntStateOf(0) }
+    var isLoadingMedia by remember { mutableStateOf(false) }
+
     fun refresh() {
-        media = runCatching { MediaStoreRepository(context).loadMedia() }.getOrDefault(emptyList())
+        mediaRefreshToken += 1
+        val requestToken = mediaRefreshToken
+        scope.launch {
+            isLoadingMedia = true
+            val loadedMedia = withContext(Dispatchers.IO) {
+                runCatching { MediaStoreRepository(context).loadMedia() }.getOrDefault(emptyList())
+            }
+            // Ignore an older scan if a newer refresh was requested while it was running.
+            if (requestToken == mediaRefreshToken) {
+                media = loadedMedia
+                isLoadingMedia = false
+            }
+        }
     }
 
     val permissions = rememberLauncherForActivityResult(
@@ -428,7 +443,14 @@ private fun MyMediaApp() {
                     }
                 } else if (filtered.isEmpty()) {
                     Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                        Text(if (media.isEmpty()) "No media found on this device." else "No matching files.", color = Color.Gray)
+                        if (isLoadingMedia && media.isEmpty()) {
+                            Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                                CircularProgressIndicator(color = Accent)
+                                Text("Loading your media library…", color = Color.Gray)
+                            }
+                        } else {
+                            Text(if (media.isEmpty()) "No media found on this device." else "No matching files.", color = Color.Gray)
+                        }
                     }
                 } else {
                     LazyVerticalGrid(
