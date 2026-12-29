@@ -260,7 +260,9 @@ class MediaIndexDatabase(context: Context) :
             "bucket_id", "bucket_name", "relative_path", "kind", "date_modified",
             "size_bytes", "embedding"
         )
-        val hits = ArrayList<MediaIndexHit>()
+        // Keep only the best results in memory. Large libraries can contain tens of
+        // thousands of embeddings, so retaining and sorting every MediaItem is wasteful.
+        val bestHits = java.util.PriorityQueue<MediaIndexHit>(compareBy { it.score })
         readableDatabase.query(
             "media_index",
             columns,
@@ -273,6 +275,8 @@ class MediaIndexDatabase(context: Context) :
             while (cursor.moveToNext()) {
                 val embedding = EmbeddingVectorCodec.decode(cursor.getBlob(11)) ?: continue
                 if (embedding.size != queryVector.size) continue
+                val score = EmbeddingVectorCodec.cosineSimilarity(queryVector, embedding)
+                if (bestHits.size >= limit && score <= (bestHits.peek()?.score ?: Float.NEGATIVE_INFINITY)) continue
                 val kind = runCatching { MediaKind.valueOf(cursor.getString(8)) }.getOrNull() ?: continue
                 val item = MediaItem(
                     id = cursor.getLong(0),
@@ -287,10 +291,11 @@ class MediaIndexDatabase(context: Context) :
                     dateModified = cursor.getLong(9),
                     sizeBytes = cursor.getLong(10)
                 )
-                hits.add(MediaIndexHit(item, EmbeddingVectorCodec.cosineSimilarity(queryVector, embedding)))
+                if (bestHits.size >= limit) bestHits.poll()
+                bestHits.add(MediaIndexHit(item, score))
             }
         }
-        return hits.sortedByDescending { it.score }.take(limit)
+        return bestHits.toList().sortedByDescending { it.score }
     }
 
     fun stats(): MediaIndexStats {
