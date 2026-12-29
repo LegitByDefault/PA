@@ -13,6 +13,7 @@ concurrency:
 jobs:
   debug-build:
     runs-on: ubuntu-latest
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@v4
       - name: Check local model exporter syntax
@@ -25,7 +26,7 @@ jobs:
         with:
           gradle-version: '8.9'
       - name: Assemble debug APK
-        run: gradle assembleDebug
+        run: gradle --no-daemon --console=plain --stacktrace assembleDebug
       - name: Verify APK has no network permissions
         run: |
           SDK_DIR="${ANDROID_HOME:-$ANDROID_SDK_ROOT}"
