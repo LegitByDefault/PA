@@ -4,6 +4,7 @@ import ai.onnxruntime.OnnxTensor
 import ai.onnxruntime.OrtEnvironment
 import ai.onnxruntime.OrtSession
 import android.content.Context
+import android.util.Log
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import java.nio.ByteBuffer
@@ -16,8 +17,9 @@ import org.junit.runner.RunWith
 
 @RunWith(AndroidJUnit4::class)
 class OnnxRuntimeModelSmokeTest {
-    @Test
+    @Test(timeout = 600_000)
     fun executesBundledImageAndInt4TextTowersOnAndroidCpu() {
+        Log.i(TAG, "Starting bundled model extraction and SHA-256 verification")
         val context = InstrumentationRegistry.getInstrumentation().targetContext
         val environment = OrtEnvironment.getEnvironment()
         val options = OrtSession.SessionOptions().apply {
@@ -25,8 +27,10 @@ class OnnxRuntimeModelSmokeTest {
             setInterOpNumThreads(1)
         }
         val installedModels = ModelAssetInstaller.ensureInstalled(context)
+        Log.i(TAG, "Model files extracted and verified")
         val imageSession = environment.createSession(installedModels.imageModel.absolutePath, options)
         val textSession = environment.createSession(installedModels.textModel.absolutePath, options)
+        Log.i(TAG, "Image and text ONNX sessions loaded")
 
         try {
             val imageBuffer = ByteBuffer.allocateDirect(3 * 224 * 224 * java.lang.Float.BYTES)
@@ -41,6 +45,7 @@ class OnnxRuntimeModelSmokeTest {
                     assertTrue(embedding[0].all { it.isFinite() })
                 }
             }
+            Log.i(TAG, "Image tower CPU inference completed")
 
             val encoded = ClipTokenizer.fromAssets(context.assets)
                 .encode("a red motorcycle parked in green grass")
@@ -53,6 +58,7 @@ class OnnxRuntimeModelSmokeTest {
                         assertEquals(512, embedding[0].size)
                         assertTrue(embedding[0].all { it.isFinite() })
                     }
+                    Log.i(TAG, "INT4 text tower CPU inference completed")
                 }
             }
         } finally {
@@ -60,6 +66,10 @@ class OnnxRuntimeModelSmokeTest {
             textSession.close()
             options.close()
         }
+    }
+
+    companion object {
+        private const val TAG = "MyMediaORTSmoke"
     }
 
     private fun longBuffer(values: LongArray): LongBuffer {
