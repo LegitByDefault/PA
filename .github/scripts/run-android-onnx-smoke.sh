@@ -19,5 +19,7 @@ wait_for_service activity
 set +e
 gradle --no-daemon --console=plain --stacktrace connectedDebugAndroidTest
 status=$?
-adb logcat -d -s MyMediaORTSmoke:I AndroidRuntime:E OrtSession:E || true
+echo "Collecting all Android error logs for instrumentation failures."
+adb logcat -d -v threadtime '*:E' || true
+adb logcat -d -s MyMediaORTSmoke:I OrtSession:E || true
 exit "$status"
