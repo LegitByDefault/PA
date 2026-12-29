@@ -25,10 +25,15 @@ object SafMediaOperations {
         try {
             val input = context.contentResolver.openInputStream(sourceUri)
                 ?: throw IOException("The original file could not be opened.")
-            input.use { source ->
+            val fingerprint = input.use { source ->
                 val output = context.contentResolver.openOutputStream(destination.uri, "w")
                     ?: throw IOException("The destination file could not be opened for writing.")
-                output.use { target -> source.copyTo(target, bufferSize = 128 * 1024) }
+                output.use { target -> MediaStreamVerifier.copyAndFingerprint(source, target) }
+            }
+            val verificationInput = context.contentResolver.openInputStream(destination.uri)
+                ?: throw IOException("The destination provider could not reopen the copied file for verification.")
+            verificationInput.use { copied ->
+                MediaStreamVerifier.verify(copied, fingerprint)
             }
             return destination.uri
         } catch (error: Exception) {

@@ -54,7 +54,7 @@ class MediaIndexDatabase(context: Context) :
                 if (cursor.moveToFirst()) cursor.getString(0).toLongOrNull() ?: 0L else 0L
             }
             // A scan that began earlier must never overwrite a newer snapshot or delete its rows.
-            if (scanStartedAt <= lastCommittedScan) {
+            if (!MediaScanOrderPolicy.shouldCommit(scanStartedAt, lastCommittedScan)) {
                 db.setTransactionSuccessful()
                 return false
             }

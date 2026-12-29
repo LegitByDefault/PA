@@ -1,0 +1,175 @@
+#!/usr/bin/env python3
+"""Small reproducible COCO image/text retrieval screen for TinyCLIP ONNX exports."""
+from __future__ import annotations
+
+import argparse
+import json
+from concurrent.futures import ThreadPoolExecutor, as_completed
+from io import BytesIO
+from pathlib import Path
+from typing import Any
+
+import numpy as np
+import onnxruntime as ort
+import requests
+from datasets import load_dataset
+from PIL import Image
+from transformers import AutoTokenizer, CLIPImageProcessor
+
+
+LICENSE_IDS_FOR_BENCHMARK = {4, 5, 6, 7, 8}
+
+
+def download_image(row: dict[str, Any]) -> tuple[dict[str, Any], Image.Image]:
+    url = str(row["coco_url"])
+    urls = [url.replace("http://", "https://", 1), url]
+    last_error: Exception | None = None
+    for candidate in dict.fromkeys(urls):
+        try:
+            response = requests.get(candidate, timeout=30)
+            response.raise_for_status()
+            image = Image.open(BytesIO(response.content)).convert("RGB")
+            return row, image
+        except Exception as error:  # noqa: BLE001 - retry the alternate COCO URL scheme
+            last_error = error
+    raise RuntimeError(f"Could not download COCO image {row.get('file_name')}: {last_error}")
+
+
+def normalize(vectors: np.ndarray) -> np.ndarray:
+    values = np.asarray(vectors, dtype=np.float32)
+    norms = np.linalg.norm(values, axis=1, keepdims=True)
+    if not np.isfinite(values).all() or np.any(norms <= 0):
+        raise RuntimeError("Encoder returned invalid or zero embeddings")
+    return values / norms
+
+
+def recall_and_median(ranks: list[int], ks: tuple[int, ...]) -> dict[str, float]:
+    return {
+        **{f"recall_at_{k}": float(np.mean(np.asarray(ranks) <= k)) for k in ks},
+        "median_rank": float(np.median(ranks)),
+        "mean_rank": float(np.mean(ranks)),
+    }
+
+
+def main() -> None:
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--image-model", type=Path, required=True)
+    parser.add_argument("--text-model", type=Path, required=True)
+    parser.add_argument("--processor", type=Path, required=True)
+    parser.add_argument("--tokenizer", type=Path, required=True)
+    parser.add_argument("--output", type=Path, required=True)
+    parser.add_argument("--label", required=True)
+    parser.add_argument("--images", type=int, default=100)
+    parser.add_argument("--seed", type=int, default=20261229)
+    args = parser.parse_args()
+
+    dataset = load_dataset("phiyodr/coco2017", split="validation")
+    licensed = dataset.filter(lambda row: int(row["license"]) in LICENSE_IDS_FOR_BENCHMARK)
+    if len(licensed) < args.images:
+        raise RuntimeError(f"Only {len(licensed)} eligible images; requested {args.images}")
+    selected = licensed.shuffle(seed=args.seed).select(range(args.images))
+    rows = [dict(selected[index]) for index in range(len(selected))]
+
+    downloaded: list[tuple[dict[str, Any], Image.Image]] = []
+    failures: list[str] = []
+    with ThreadPoolExecutor(max_workers=8) as pool:
+        futures = [pool.submit(download_image, row) for row in rows]
+        for future in as_completed(futures):
+            try:
+                downloaded.append(future.result())
+            except Exception as error:  # noqa: BLE001 - report failed public test assets
+                failures.append(str(error))
+    if len(downloaded) < max(20, int(args.images * 0.8)):
+        raise RuntimeError(
+            f"Only {len(downloaded)}/{args.images} images downloaded; failures: {failures[:5]}"
+        )
+    downloaded.sort(key=lambda pair: int(pair[0]["image_id"]))
+
+    image_processor = CLIPImageProcessor.from_pretrained(args.processor)
+    tokenizer = AutoTokenizer.from_pretrained(args.tokenizer)
+    options = ort.SessionOptions()
+    options.intra_op_num_threads = 2
+    options.inter_op_num_threads = 1
+    image_session = ort.InferenceSession(
+        str(args.image_model), sess_options=options, providers=["CPUExecutionProvider"]
+    )
+    text_session = ort.InferenceSession(
+        str(args.text_model), sess_options=options, providers=["CPUExecutionProvider"]
+    )
+
+    image_vectors: list[np.ndarray] = []
+    batch_size = 8
+    for start in range(0, len(downloaded), batch_size):
+        batch = [pair[1] for pair in downloaded[start : start + batch_size]]
+        pixels = image_processor(images=batch, return_tensors="np")["pixel_values"]
+        output = image_session.run(["image_embedding"], {"pixel_values": pixels})[0]
+        image_vectors.append(output)
+    images = normalize(np.concatenate(image_vectors, axis=0))
+
+    captions: list[str] = []
+    caption_owner: list[int] = []
+    for image_index, (row, _) in enumerate(downloaded):
+        for caption in row["captions"]:
+            text = str(caption).strip()
+            if text:
+                captions.append(text)
+                caption_owner.append(image_index)
+
+    text_vectors: list[np.ndarray] = []
+    for start in range(0, len(captions), 32):
+        batch = captions[start : start + 32]
+        tokens = tokenizer(
+            batch,
+            padding="max_length",
+            truncation=True,
+            max_length=77,
+            return_tensors="np",
+        )
+        output = text_session.run(
+            ["text_embedding"],
+            {
+                "input_ids": tokens["input_ids"].astype(np.int64, copy=False),
+                "attention_mask": tokens["attention_mask"].astype(np.int64, copy=False),
+            },
+        )[0]
+        text_vectors.append(output)
+    texts = normalize(np.concatenate(text_vectors, axis=0))
+
+    similarity = images @ texts.T
+    image_to_text_ranks: list[int] = []
+    captions_by_image = [
+        {i for i, owner in enumerate(caption_owner) if owner == image_index}
+        for image_index in range(len(images))
+    ]
+    for image_index in range(len(images)):
+        order = np.argsort(-similarity[image_index])
+        relevant = captions_by_image[image_index]
+        rank = min(int(np.where(order == i)[0][0]) + 1 for i in relevant)
+        image_to_text_ranks.append(rank)
+
+    text_to_image_similarity = texts @ images.T
+    text_to_image_ranks: list[int] = []
+    for caption_index, owner in enumerate(caption_owner):
+        order = np.argsort(-text_to_image_similarity[caption_index])
+        text_to_image_ranks.append(int(np.where(order == owner)[0][0]) + 1)
+
+    result = {
+        "model": args.label,
+        "dataset": "phiyodr/coco2017 validation",
+        "dataset_license_filter_ids": sorted(LICENSE_IDS_FOR_BENCHMARK),
+        "seed": args.seed,
+        "requested_images": args.images,
+        "evaluated_images": len(downloaded),
+        "caption_queries": len(captions),
+        "image_to_text": recall_and_median(image_to_text_ranks, (1, 5, 10)),
+        "text_to_image": recall_and_median(text_to_image_ranks, (1, 5, 10)),
+        "image_download_failures": failures,
+        "note": "Caption-to-image positives use the paired COCO image; image-to-caption positives include all captions paired with that image. This is a screening benchmark, not a full graded personal-library relevance study.",
+    }
+    args.output.parent.mkdir(parents=True, exist_ok=True)
+    args.output.write_text(json.dumps(result, indent=2) + "\n", encoding="utf-8")
+    print(json.dumps(result, indent=2))
+
+
+if __name__ == "__main__":
+    main()

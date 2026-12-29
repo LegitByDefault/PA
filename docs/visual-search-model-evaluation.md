@@ -98,3 +98,13 @@ That proof-of-concept is useful architectural evidence, not proof that its small
 - The workflow selected the larger 19.345% reduction candidate because it passed the 0.98 screening threshold with substantial margin. This is still an experimental desktop CPU result, not a retrieval-quality evaluation or Android compatibility result.
 - With the FP32 image graph still 154,550,206 bytes, the two graph files total approximately **298 MB** before tokenizer/runtime/app overhead. That is still too large to approve for bundled Android use. Vision-tower compression and smaller-model evaluation remain open.
 - Successful validation run: [TinyCLIP export validation #12](https://github.com/LegitByDefault/PA/actions/runs/52443165305). Artifact is retained for 14 days from upload.
+
+
+## TinyCLIP 8M export result (2026-12-29)
+
+- The original MIT-licensed `wkcn/TinyCLIP-ViT-8M-16-Text-3M-YFCC15M` checkpoint was exported at pinned revision `78ba87575a35049b13759cca5756ca2c7683daa9` into separate image and text ONNX towers.
+- ONNX checker, PyTorch reference parity, and ONNX Runtime CPU execution passed for both towers. Selective text-tower INT8 quantization also passed CPU execution and the 0.98 embedding-cosine screen.
+- Measured graph sizes: image FP32 **33,276,100 bytes**; text FP32 **60,742,487 bytes**; selected text INT8 **53,322,425 bytes**. The 8M model's text quantization reduced size by approximately **12.7%** while retaining minimum cosine **0.9956** across the screening prompts.
+- The uploaded export artifact is **88,458,037 bytes** compressed. This is an export and CPU-execution result only; it does not prove Android runtime compatibility or acceptable retrieval quality.
+- Upstream reports 41.1% ImageNet top-1 for TinyCLIP 8M versus 63.5% for the 39M variant. ImageNet classification accuracy is not a direct retrieval score, but the gap is a warning against selecting the 8M model based on footprint alone.
+- A deterministic COCO caption-retrieval screen has been added to compare both models on the same 100-image validation sample. It reports bidirectional Recall@K and rank metrics; results must be reviewed before any model is approved.

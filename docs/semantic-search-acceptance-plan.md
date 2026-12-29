@@ -94,5 +94,13 @@ These are provisional targets, not measured results.
 - Each scan updates only changed metadata rows. A changed file clears any prior embedding so future visual indexing can regenerate it; unchanged files retain their embedding column.
 - The database includes nullable embedding/model fields for the later on-device search pipeline.
 - A WorkManager periodic worker performs a local MediaStore scan every 12 hours while media access is available. The foreground gallery scan also synchronizes the catalog.
+- Each scan captures its start timestamp before querying MediaStore. A transaction rejects scans whose start time is not newer than the last committed scan, preventing older concurrent scans from deleting or overwriting newer catalog state.
 - Stale rows are deleted only when both image and video full-access permissions are present and both MediaStore collections were queried successfully. Partial/selected-media access never causes unseen records to be purged.
 - Settings reports catalog size, pending embedding count, and last scan time. Embeddings are not generated yet; semantic search remains inactive.
+
+
+## Reproducible retrieval screen added
+
+- A separate evaluation workflow now exports the pinned TinyCLIP 8M checkpoint and compares it with the previously exported 39M checkpoint on the same deterministic COCO validation subset.
+- The screen uses COCO image-caption pairs, reports text-to-image and image-to-text Recall@1/5/10 plus median/mean rank, and records download failures and model labels.
+- It is an initial retrieval screen, not a substitute for the planned graded personal-library corpus or device testing. Photos only are covered; video and GIF retrieval remain untested.
