@@ -1,0 +1,74 @@
+name: Publish My Media offline model bundle
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+  actions: read
+
+jobs:
+  bundle:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Download validated TinyCLIP 39M ONNX artifact
+        uses: actions/download-artifact@v4
+        with:
+          name: tinyclip-39m-onnx-cpu-validated
+          repository: ${{ github.repository }}
+          run-id: 52443165305
+          github-token: ${{ github.token }}
+          path: artifacts/tinyclip-39m
+
+      - name: Assemble self-contained model bundle
+        run: |
+          mkdir -p artifacts/model-bundle/model/tokenizer
+          cp artifacts/tinyclip-39m/tinyclip_image.onnx artifacts/model-bundle/model/tinyclip_image.onnx
+          cp artifacts/tinyclip-39m/tinyclip_text_dynamic_int8.onnx artifacts/model-bundle/model/tinyclip_text.onnx
+          cp artifacts/tinyclip-39m/tokenizer/vocab.json artifacts/model-bundle/model/tokenizer/vocab.json
+          cp artifacts/tinyclip-39m/tokenizer/merges.txt artifacts/model-bundle/model/tokenizer/merges.txt
+          cp artifacts/tinyclip-39m/tokenizer/tokenizer_config.json artifacts/model-bundle/model/tokenizer/tokenizer_config.json
+          cp artifacts/tinyclip-39m/tokenizer/special_tokens_map.json artifacts/model-bundle/model/tokenizer/special_tokens_map.json
+          cp artifacts/tinyclip-39m/processor/preprocessor_config.json artifacts/model-bundle/model/preprocessor_config.json
+          cp artifacts/tinyclip-39m/tinyclip_text_dynamic_int8.validation.json artifacts/model-bundle/model/text-quantization-validation.json
+          cp third_party/TinyCLIP-LICENSE.txt artifacts/model-bundle/model/LICENSE.txt
+          cat > artifacts/model-bundle/model/MODEL-MANIFEST.json <<'EOF'
+          {
+            "model_id": "wkcn/TinyCLIP-ViT-39M-16-Text-19M-YFCC15M",
+            "revision": "c283bc6e4a503c2c0723d2921ec0251b74433861",
+            "license": "MIT",
+            "image_tower": "tinyclip_image.onnx",
+            "text_tower": "tinyclip_text.onnx",
+            "image_tower_precision": "FP32",
+            "text_tower_precision": "selective per-channel INT8 MLP MatMul",
+            "image_size": 224,
+            "context_length": 77,
+            "embedding_dimension": 512,
+            "tokenizer_padding_id": 0,
+            "runtime": "ONNX Runtime Android 1.20.1",
+            "image_tower_bytes": 154550206,
+            "text_tower_bytes": 143701613,
+            "total_model_graph_bytes": 298251819
+          }
+          EOF
+          cd artifacts/model-bundle/model
+          find . -type f ! -name SHA256SUMS.txt -print0 | sort -z | xargs -0 sha256sum > SHA256SUMS.txt
+          cd ..
+          zip -qr mymedia-tinyclip-39m.zip model
+          sha256sum mymedia-tinyclip-39m.zip
+
+      - name: Create or update private draft model release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: mymedia-model-tinyclip-39m-v1
+          name: My Media TinyCLIP 39M offline model bundle
+          draft: true
+          prerelease: false
+          make_latest: false
+          generate_release_notes: false
+          files: artifacts/model-bundle/mymedia-tinyclip-39m.zip
+          fail_on_unmatched_files: true
+          token: ${{ github.token }}

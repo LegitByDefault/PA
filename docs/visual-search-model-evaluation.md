@@ -142,3 +142,18 @@ The COLA multiobjects benchmark revealed a harder weakness. TinyCLIP 8M achieved
 ## Additional candidate: TinyCLIP 22M/32 + Text-10M
 
 The MIT-licensed TinyCLIP auto-pruned ViT-22M/32 + Text-10M LAION-400M checkpoint is now in the evaluation pipeline. Its model-zoo listing reports 53.7% ImageNet top-1, 1.9G MACs, and a 114 MB checkpoint. The source repository and checkpoint are pinned; the exporter verifies OpenCLIP/Hugging Face tokenizer parity, image-preprocessing parity, PyTorch/ONNX output parity, and ONNX Runtime CPU execution. The candidate will be compared with 8M and 39M on identical COCO and COLA samples. It is not selected yet.
+
+
+## Final candidate selection after 500-image evaluation
+
+A larger, deterministic COCO validation sample of 500 images and 2,501 human captions was evaluated with short keyword queries. The 210-pair COLA multiobjects set was evaluated separately.
+
+| Model | COCO keyword R@1 | COCO keyword R@5 | COCO keyword R@10 | COLA pair accuracy | COLA per-image accuracy | Image + text graph size |
+|---|---:|---:|---:|---:|---:|---:|
+| TinyCLIP 8M | 50.5% | 81.7% | 91.0% | 32.9% | 63.8% | ~86.6 MB |
+| TinyCLIP 22M/32 + Text-10M | 53.8% | 84.5% | 93.3% | 36.2% | 62.1% | 214.6 MB |
+| TinyCLIP 39M/16 + Text-19M | **65.3%** | **89.6%** | **96.0%** | **41.4%** | **67.1%** | 298.3 MB |
+
+**Selected for the primary offline build: TinyCLIP-ViT-39M-16-Text-19M-YFCC15M.** It has the strongest measured retrieval and compositional results. The 8M model is substantially smaller but loses about eight percentage points of COCO keyword Recall@5. The 22M candidate is larger than 8M without a large enough retrieval gain to justify the added footprint.
+
+The selected graph bundle consists of a 154,550,206-byte FP32 image tower and a 143,701,613-byte selectively quantized INT8 text tower. The text tower passed the strict minimum cosine threshold, ONNX validation, and ONNX Runtime CPU execution. The resulting 298,251,819 bytes of model graphs are a substantial app-size cost; the primary build accepts that cost for the better measured retrieval quality. Fine-grained attribute and relation matching remains imperfect, as shown by the COLA score, and must be explained in Help.

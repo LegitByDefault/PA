@@ -135,3 +135,18 @@ The same COCO sample was transformed into short keyword queries by removing comm
 COLA prompt-template comparison did not materially solve compositional matching. TinyCLIP 8M reached 33.3% pair accuracy / 62.9% individual assignment accuracy with `a photo showing`; TinyCLIP 39M performed best on raw captions at 42.9% pair accuracy / 68.1% individual assignment accuracy. Prompt prefixes should not be hard-coded as a universal improvement.
 
 A third MIT-licensed candidate, TinyCLIP ViT-22M/32 + Text-10M, has been added to the evaluation pipeline. It is reported at 53.7% ImageNet top-1 and 1.9G MACs with a 114 MB checkpoint. Its export, tokenizer parity, image-preprocessing parity, COCO short-query retrieval, and COLA compositional results must pass before model selection.
+
+
+## Expanded 500-image model comparison (2026-12-29)
+
+The initial 100-image COCO screen was superseded by a deterministic 500-image sample (2,501 paired human captions; no image download failures). Short-keyword queries were derived from those captions by removing common filler words and retaining up to eight content words.
+
+| Model | Keyword text-to-image R@1 | Keyword R@5 | Keyword R@10 | COLA pair accuracy | COLA per-image accuracy | Model graph bytes |
+|---|---:|---:|---:|---:|---:|---:|
+| TinyCLIP 8M | 50.5% | 81.7% | 91.0% | 32.9% | 63.8% | about 86.6 million |
+| TinyCLIP 22M/32 | 53.8% | 84.5% | 93.3% | 36.2% | 62.1% | 214,570,959 |
+| TinyCLIP 39M | 65.3% | 89.6% | 96.0% | 41.4% | 67.1% | 298,251,819 |
+
+The 39M candidate is selected for the primary offline build because it leads both COCO short-keyword retrieval and the compositional COLA screen. Its image tower remains FP32; the text tower uses selective per-channel INT8 quantization. The selected text graph passed ONNX checker, ONNX Runtime CPU execution, and the 0.98 minimum embedding-cosine screen. This is the best tested quality, not a claim that it perfectly resolves fine-grained relationships: COLA pair accuracy is still 41.4%.
+
+The model bundle is approximately 298.3 MB before Android runtime and APK overhead. The larger installation size is accepted for the primary build to retain the measured retrieval improvement. The 8M model remains the smaller alternative, but it is not the default. The 22M candidate was not selected because its quality gain over 8M was modest relative to its additional size.
