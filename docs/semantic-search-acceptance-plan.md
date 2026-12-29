@@ -88,16 +88,25 @@ These are provisional targets, not measured results.
 - Measure battery and thermal impact during large-library indexing; make indexing resumable and user-controllable.
 
 
-## Persistent local media catalog foundation
+## Current Android implementation status (2026-12-29)
 
-- The app now maintains a SQLite metadata catalog with media URI, display name, MIME type, added/modified timestamps, size, album/folder metadata, and media kind.
-- Each scan updates only changed metadata rows. A changed file clears any prior embedding so future visual indexing can regenerate it; unchanged files retain their embedding column.
-- The database includes nullable embedding/model fields for the later on-device search pipeline.
-- A WorkManager periodic worker performs a local MediaStore scan every 12 hours while media access is available. The foreground gallery scan also synchronizes the catalog.
-- Each scan captures its start timestamp before querying MediaStore. A transaction rejects scans whose start time is not newer than the last committed scan, preventing older concurrent scans from deleting or overwriting newer catalog state.
-- Stale rows are deleted only when both image and video full-access permissions are present and both MediaStore collections were queried successfully. Partial/selected-media access never causes unseen records to be purged.
-- Settings reports catalog size, pending embedding count, and last scan time. Embeddings are not generated yet; semantic search remains inactive.
+- The SQLite catalog stores media metadata plus a normalized visual embedding and model fingerprint for each indexed item.
+- Foreground gallery scans and the 12-hour WorkManager scan synchronize metadata incrementally. Scan-start ordering prevents an older overlapping scan from overwriting a newer result.
+- Stale rows are removed only after complete image and video scans with full media-library permission. Partial/selected-media access does not purge unseen records.
+- A battery-aware WorkManager pipeline processes pending embeddings in resumable batches of 24. It runs only on-device and does not request network access.
+- Photos are decoded and embedded directly. Videos sample representative frames near the beginning, midpoint, and end. GIFs use Android's legacy Movie decoder to sample animation frames at those positions, with a still-image fallback if animation decoding fails. Frame vectors are averaged and normalized into one per-item embedding.
+- Unreadable/unsupported items are marked failed instead of being retried forever. Settings can retry skipped items and shows indexing state and current-batch progress.
+- Gallery search now has Filename and Visual modes. Visual mode embeds the full description locally and ranks indexed items by cosine similarity; existing media-type and Favorites filters still apply. Results are limited to items already indexed.
+- The model and tokenizer are bundled in the app. There is no runtime model download, remote inference, telemetry, or network permission.
 
+### Current limitations and release gates
+
+- Video/GIF sampling is currently limited to three representative frames. Scene-change detection and near-duplicate frame removal are not implemented.
+- Mean pooling can dilute short-lived events. Per-frame similarity aggregation remains a possible improvement if the personal-library tests show missed transient content.
+- The selected TinyCLIP 39M model leads the current COCO keyword and COLA compositional screens, but the COLA pair accuracy is only 41.4%; complex object relationships are not guaranteed.
+- The curated 100-300 item personal-library corpus, graded relevance judgments, throughput, cold-start, memory, battery, and thermal measurements remain to be completed.
+- Android ONNX inference is being tested on an x86_64 emulator. The actual ARM64 phone test is still required before release.
+- Keep the provisional quality gates above. Do not claim release acceptance from the COCO/COLA screens alone.
 
 ## Reproducible retrieval screen added
 
