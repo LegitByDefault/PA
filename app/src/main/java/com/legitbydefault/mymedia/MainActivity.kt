@@ -55,6 +55,9 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.core.content.ContextCompat
+import androidx.work.ExistingPeriodicWorkPolicy
+import androidx.work.PeriodicWorkRequestBuilder
+import androidx.work.WorkManager
 import androidx.media3.common.MediaItem as PlayerMediaItem
 import androidx.media3.common.Player
 import androidx.media3.exoplayer.ExoPlayer
@@ -65,6 +68,7 @@ import kotlinx.coroutines.withContext
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
+import java.util.concurrent.TimeUnit
 
 private val Ink = Color(0xFF101114)
 private val Panel = Color(0xFF1B1D22)
@@ -134,18 +138,29 @@ private fun MyMediaApp() {
 
     var mediaRefreshToken by remember { mutableIntStateOf(0) }
     var isLoadingMedia by remember { mutableStateOf(false) }
+    var localIndexStats by remember { mutableStateOf(MediaIndexStats(0, 0, 0L)) }
 
     fun refresh() {
         mediaRefreshToken += 1
         val requestToken = mediaRefreshToken
         scope.launch {
             isLoadingMedia = true
-            val loadedMedia = withContext(Dispatchers.IO) {
-                runCatching { MediaStoreRepository(context).loadMedia() }.getOrDefault(emptyList())
+            val scanResult = withContext(Dispatchers.IO) {
+                runCatching {
+                    val scan = MediaStoreRepository(context).scanMedia()
+                    val database = MediaIndexDatabase(context)
+                    try {
+                        database.sync(scan.items, removeMissing = scan.complete && hasFullMediaAccess(context))
+                        scan.items to database.stats()
+                    } finally {
+                        database.close()
+                    }
+                }.getOrElse { emptyList<MediaItem>() to MediaIndexStats(0, 0, 0L) }
             }
             // Ignore an older scan if a newer refresh was requested while it was running.
             if (requestToken == mediaRefreshToken) {
-                media = loadedMedia
+                media = scanResult.first
+                localIndexStats = scanResult.second
                 isLoadingMedia = false
             }
         }
@@ -267,7 +282,15 @@ private fun MyMediaApp() {
     }
 
     LaunchedEffect(granted) {
-        if (granted) refresh()
+        if (granted) {
+            refresh()
+            val periodicIndex = PeriodicWorkRequestBuilder<MediaIndexWorker>(12, TimeUnit.HOURS).build()
+            WorkManager.getInstance(context).enqueueUniquePeriodicWork(
+                "my-media-local-index",
+                ExistingPeriodicWorkPolicy.KEEP,
+                periodicIndex
+            )
+        }
     }
 
     MaterialTheme(
@@ -319,6 +342,7 @@ private fun MyMediaApp() {
                     runCatching { androidx.documentfile.provider.DocumentFile.fromTreeUri(context, Uri.parse(raw))?.name }.getOrNull()
                 },
                 onChooseDestination = { destinationFolderPicker.launch(destinationTreeUri?.let(Uri::parse)) },
+                localIndexStats = localIndexStats,
                 onClearDestination = {
                     destinationTreeUri?.let { raw ->
                         runCatching {
@@ -773,6 +797,7 @@ private fun SettingsPage(
     destinationFolderName: String?,
     onChooseDestination: () -> Unit,
     onClearDestination: () -> Unit,
+    localIndexStats: MediaIndexStats,
     onBack: () -> Unit
 ) {
     Column(
@@ -800,6 +825,15 @@ private fun SettingsPage(
                 )
             }
             Switch(checked = previewEnabled, onCheckedChange = onPreviewEnabledChange)
+        }
+        Spacer(Modifier.height(20.dp))
+        Text("LOCAL INDEX", color = Accent, style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold)
+        Spacer(Modifier.height(8.dp))
+        Column(Modifier.fillMaxWidth().background(Panel, RoundedCornerShape(14.dp)).padding(16.dp)) {
+            Text("${localIndexStats.mediaCount} media records", color = Paper, fontWeight = FontWeight.SemiBold)
+            Text("${localIndexStats.awaitingEmbeddingCount} awaiting visual embeddings", color = Color.LightGray, style = MaterialTheme.typography.bodySmall)
+            Text(if (localIndexStats.lastScanAt > 0L) "Last scan: " + SimpleDateFormat("MMM d, yyyy h:mm a", Locale.getDefault()).format(Date(localIndexStats.lastScanAt)) else "No completed local scan yet.", color = Color.LightGray, style = MaterialTheme.typography.bodySmall)
+            Text("This local catalog stores file metadata and reserves space for future on-device visual-search embeddings. Visual search is not active yet.", color = Color.LightGray, style = MaterialTheme.typography.bodySmall)
         }
         Spacer(Modifier.height(20.dp))
         Text("FILE OPERATIONS", color = Accent, style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold)
@@ -840,7 +874,7 @@ private fun HelpPage(onBack: () -> Unit) {
         Text("Pictures shows the media list. Albums groups items using Android's folder/album metadata. Folders lets you move through folders that contain indexed media. This is not an unrestricted file manager and empty folders are not currently listed.", color = Paper)
         Spacer(Modifier.height(16.dp))
         Text("SEARCH AND FILTERS", color = Accent, style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold)
-        Text("Search currently matches file names. Use All, Photos, Videos, GIFs, or Favorites to narrow the gallery. Natural-language visual search is not available yet.", color = Paper)
+        Text("Search currently matches file names. Use All, Photos, Videos, GIFs, or Favorites to narrow the gallery. A local metadata catalog is maintained in the background, but natural-language visual search is not available yet.", color = Paper)
         Spacer(Modifier.height(16.dp))
         Text("VIEW, SHARE, AND FAVORITES", color = Accent, style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold)
         Text("Tap an item to open it. Photos display in the viewer; videos and GIFs play in the app. Use Share to send the original file through Android's Sharesheet. Available destinations depend on apps installed on your device. Save marks an item as a favorite on this device.", color = Paper)

@@ -13,5 +13,7 @@ data class MediaItem(
     val bucketId: String?,
     val bucketName: String?,
     val relativePath: String?,
-    val kind: MediaKind
+    val kind: MediaKind,
+    val dateModified: Long = 0L,
+    val sizeBytes: Long = 0L
 )

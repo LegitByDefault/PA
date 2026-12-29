@@ -86,3 +86,13 @@ These are provisional targets, not measured results.
 - Verify deleted/moved media is removed or refreshed in the index.
 - Verify partial media permissions and revoked folder grants are handled without crashes.
 - Measure battery and thermal impact during large-library indexing; make indexing resumable and user-controllable.
+
+
+## Persistent local media catalog foundation
+
+- The app now maintains a SQLite metadata catalog with media URI, display name, MIME type, added/modified timestamps, size, album/folder metadata, and media kind.
+- Each scan updates only changed metadata rows. A changed file clears any prior embedding so future visual indexing can regenerate it; unchanged files retain their embedding column.
+- The database includes nullable embedding/model fields for the later on-device search pipeline.
+- A WorkManager periodic worker performs a local MediaStore scan every 12 hours while media access is available. The foreground gallery scan also synchronizes the catalog.
+- Stale rows are deleted only when both image and video full-access permissions are present and both MediaStore collections were queried successfully. Partial/selected-media access never causes unseen records to be purged.
+- Settings reports catalog size, pending embedding count, and last scan time. Embeddings are not generated yet; semantic search remains inactive.
