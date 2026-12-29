@@ -4,15 +4,20 @@ import android.content.ContentValues
 import android.content.Context
 import android.database.sqlite.SQLiteDatabase
 import android.database.sqlite.SQLiteOpenHelper
+import android.net.Uri
 
 data class MediaIndexStats(
     val mediaCount: Int,
     val awaitingEmbeddingCount: Int,
-    val lastScanAt: Long
+    val lastScanAt: Long,
+    val indexedEmbeddingCount: Int = 0,
+    val failedEmbeddingCount: Int = 0
 )
 
+data class MediaIndexHit(val item: MediaItem, val score: Float)
+
 class MediaIndexDatabase(context: Context) :
-    SQLiteOpenHelper(context.applicationContext, "my_media_index.db", null, 1) {
+    SQLiteOpenHelper(context.applicationContext, "my_media_index.db", null, 2) {
 
     override fun onCreate(db: SQLiteDatabase) {
         db.execSQL(
@@ -31,7 +36,8 @@ class MediaIndexDatabase(context: Context) :
                 kind TEXT NOT NULL,
                 last_seen_generation INTEGER NOT NULL,
                 embedding BLOB,
-                embedding_model TEXT
+                embedding_model TEXT,
+                embedding_status TEXT NOT NULL DEFAULT 'pending'
             )
             """.trimIndent()
         )
@@ -39,7 +45,18 @@ class MediaIndexDatabase(context: Context) :
     }
 
     override fun onUpgrade(db: SQLiteDatabase, oldVersion: Int, newVersion: Int) {
-        // Schema changes must preserve local embeddings; add explicit migrations here.
+        if (oldVersion < 2) {
+            db.execSQL("ALTER TABLE media_index ADD COLUMN embedding_status TEXT NOT NULL DEFAULT 'pending'")
+            db.execSQL(
+                """
+                UPDATE media_index
+                SET embedding_status = CASE
+                    WHEN embedding IS NOT NULL AND length(embedding) > 0 AND embedding_model IS NOT NULL THEN 'ready'
+                    ELSE 'pending'
+                END
+                """.trimIndent()
+            )
+        }
     }
 
     fun sync(items: List<MediaItem>, removeMissing: Boolean, scanStartedAt: Long): Boolean {
@@ -53,7 +70,6 @@ class MediaIndexDatabase(context: Context) :
             ).use { cursor ->
                 if (cursor.moveToFirst()) cursor.getString(0).toLongOrNull() ?: 0L else 0L
             }
-            // A scan that began earlier must never overwrite a newer snapshot or delete its rows.
             if (!MediaScanOrderPolicy.shouldCommit(scanStartedAt, lastCommittedScan)) {
                 db.setTransactionSuccessful()
                 return false
@@ -98,6 +114,7 @@ class MediaIndexDatabase(context: Context) :
                     if (changed) {
                         putNull("embedding")
                         putNull("embedding_model")
+                        put("embedding_status", "pending")
                     }
                 }
                 if (previous == null) {
@@ -127,17 +144,148 @@ class MediaIndexDatabase(context: Context) :
         }
     }
 
+    fun pendingEmbeddingItems(modelId: String, limit: Int = 16): List<MediaItem> {
+        require(limit > 0)
+        val columns = arrayOf(
+            "media_id", "uri", "display_name", "mime_type", "date_added",
+            "bucket_id", "bucket_name", "relative_path", "kind", "date_modified", "size_bytes"
+        )
+        return readableDatabase.query(
+            "media_index",
+            columns,
+            "embedding_status = ? OR embedding_model IS NULL OR embedding_model != ?",
+            arrayOf("pending", modelId),
+            null,
+            null,
+            "date_added DESC",
+            limit.toString()
+        ).use { cursor ->
+            buildList {
+                while (cursor.moveToNext()) {
+                    val kind = runCatching { MediaKind.valueOf(cursor.getString(8)) }.getOrNull() ?: continue
+                    add(
+                        MediaItem(
+                            id = cursor.getLong(0),
+                            uri = Uri.parse(cursor.getString(1)),
+                            name = cursor.getString(2),
+                            mimeType = cursor.getString(3),
+                            dateAdded = cursor.getLong(4),
+                            bucketId = cursor.getString(5),
+                            bucketName = cursor.getString(6),
+                            relativePath = cursor.getString(7),
+                            kind = kind,
+                            dateModified = cursor.getLong(9),
+                            sizeBytes = cursor.getLong(10)
+                        )
+                    )
+                }
+            }
+        }
+    }
+
+    fun storeEmbedding(
+        uri: String,
+        dateModified: Long,
+        sizeBytes: Long,
+        modelId: String,
+        embedding: FloatArray
+    ): Boolean {
+        val normalized = EmbeddingVectorCodec.normalize(embedding)
+        val values = ContentValues().apply {
+            put("embedding", EmbeddingVectorCodec.encode(normalized))
+            put("embedding_model", modelId)
+            put("embedding_status", "ready")
+        }
+        return writableDatabase.update(
+            "media_index",
+            values,
+            "uri = ? AND date_modified = ? AND size_bytes = ?",
+            arrayOf(uri, dateModified.toString(), sizeBytes.toString())
+        ) > 0
+    }
+
+    fun markEmbeddingFailed(
+        uri: String,
+        dateModified: Long,
+        sizeBytes: Long,
+        modelId: String
+    ): Boolean {
+        val values = ContentValues().apply {
+            putNull("embedding")
+            put("embedding_model", modelId)
+            put("embedding_status", "failed")
+        }
+        return writableDatabase.update(
+            "media_index",
+            values,
+            "uri = ? AND date_modified = ? AND size_bytes = ?",
+            arrayOf(uri, dateModified.toString(), sizeBytes.toString())
+        ) > 0
+    }
+
+    fun searchEmbeddings(
+        queryEmbedding: FloatArray,
+        modelId: String,
+        limit: Int = 100
+    ): List<MediaIndexHit> {
+        require(limit > 0)
+        val queryVector = EmbeddingVectorCodec.normalize(queryEmbedding)
+        val columns = arrayOf(
+            "media_id", "uri", "display_name", "mime_type", "date_added",
+            "bucket_id", "bucket_name", "relative_path", "kind", "date_modified",
+            "size_bytes", "embedding"
+        )
+        val hits = ArrayList<MediaIndexHit>()
+        readableDatabase.query(
+            "media_index",
+            columns,
+            "embedding_status = ? AND embedding_model = ? AND embedding IS NOT NULL",
+            arrayOf("ready", modelId),
+            null,
+            null,
+            null
+        ).use { cursor ->
+            while (cursor.moveToNext()) {
+                val embedding = EmbeddingVectorCodec.decode(cursor.getBlob(11)) ?: continue
+                if (embedding.size != queryVector.size) continue
+                val kind = runCatching { MediaKind.valueOf(cursor.getString(8)) }.getOrNull() ?: continue
+                val item = MediaItem(
+                    id = cursor.getLong(0),
+                    uri = Uri.parse(cursor.getString(1)),
+                    name = cursor.getString(2),
+                    mimeType = cursor.getString(3),
+                    dateAdded = cursor.getLong(4),
+                    bucketId = cursor.getString(5),
+                    bucketName = cursor.getString(6),
+                    relativePath = cursor.getString(7),
+                    kind = kind,
+                    dateModified = cursor.getLong(9),
+                    sizeBytes = cursor.getLong(10)
+                )
+                hits.add(MediaIndexHit(item, EmbeddingVectorCodec.cosineSimilarity(queryVector, embedding)))
+            }
+        }
+        return hits.sortedByDescending { it.score }.take(limit)
+    }
+
     fun stats(): MediaIndexStats {
         val db = readableDatabase
+        fun countWhere(where: String): Int = db.rawQuery(
+            "SELECT COUNT(*) FROM media_index WHERE $where", null
+        ).use { if (it.moveToFirst()) it.getInt(0) else 0 }
+
         val total = db.rawQuery("SELECT COUNT(*) FROM media_index", null).use {
             if (it.moveToFirst()) it.getInt(0) else 0
         }
-        val pending = db.rawQuery("SELECT COUNT(*) FROM media_index WHERE embedding IS NULL", null).use {
-            if (it.moveToFirst()) it.getInt(0) else 0
-        }
-        val lastScan = db.query("index_meta", arrayOf("value"), "key = ?", arrayOf("last_scan_at"), null, null, null).use {
+        val pending = countWhere("embedding_status = 'pending'")
+        val ready = countWhere("embedding_status = 'ready'")
+        val failed = countWhere("embedding_status = 'failed'")
+        val lastScan = db.query(
+            "index_meta", arrayOf("value"), "key = ?",
+            arrayOf("last_scan_at"), null, null, null
+        ).use {
             if (it.moveToFirst()) it.getString(0).toLongOrNull() ?: 0L else 0L
         }
-        return MediaIndexStats(total, pending, lastScan)
+        return MediaIndexStats(total, pending, lastScan, ready, failed)
     }
 }

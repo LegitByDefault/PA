@@ -905,7 +905,9 @@ private fun SettingsPage(
         Spacer(Modifier.height(8.dp))
         Column(Modifier.fillMaxWidth().background(Panel, RoundedCornerShape(14.dp)).padding(16.dp)) {
             Text("${localIndexStats.mediaCount} media records", color = Paper, fontWeight = FontWeight.SemiBold)
+            Text("${localIndexStats.indexedEmbeddingCount} visual embeddings ready", color = Color.LightGray, style = MaterialTheme.typography.bodySmall)
             Text("${localIndexStats.awaitingEmbeddingCount} awaiting visual embeddings", color = Color.LightGray, style = MaterialTheme.typography.bodySmall)
+            Text("${localIndexStats.failedEmbeddingCount} items skipped by the embedding engine", color = Color.LightGray, style = MaterialTheme.typography.bodySmall)
             Text(if (localIndexStats.lastScanAt > 0L) "Last scan: " + SimpleDateFormat("MMM d, yyyy h:mm a", Locale.getDefault()).format(Date(localIndexStats.lastScanAt)) else "No completed local scan yet.", color = Color.LightGray, style = MaterialTheme.typography.bodySmall)
             Text("This local catalog stores file metadata and reserves space for future on-device visual-search embeddings. Visual search is not active yet.", color = Color.LightGray, style = MaterialTheme.typography.bodySmall)
         }
