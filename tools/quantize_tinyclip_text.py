@@ -181,7 +181,7 @@ def main() -> None:
             )
             graph = onnx.load(str(candidate_path))
             onnx.checker.check_model(graph)
-            session = ort.InferenceSession(str(candidate_path), sess_opts=options, providers=providers)
+            session = ort.InferenceSession(str(candidate_path), sess_options=options, providers=providers)
             actual = session.run(["text_embedding"], inputs)[0]
             if not np.isfinite(actual).all() or actual.shape != fp32_vectors.shape:
                 raise RuntimeError(f"{label}: invalid output")
