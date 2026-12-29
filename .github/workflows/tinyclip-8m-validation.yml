@@ -8,6 +8,7 @@ on:
       - "tools/export_tinyclip_onnx.py"
       - "tools/quantize_tinyclip_text.py"
       - "tools/evaluate_tinyclip_retrieval.py"
+      - "tools/evaluate_tinyclip_cola.py"
       - "tools/requirements-retrieval.txt"
       - "tools/requirements-export.txt"
       - "third_party/TinyCLIP-LICENSE.txt"
@@ -85,9 +86,30 @@ jobs:
             --output artifacts/retrieval/tinyclip-39m.json \
             --label tinyclip-39m-fp32-image-int8-text
 
+      - name: Evaluate TinyCLIP 8M compositional matching on COLA
+        run: |
+          python tools/evaluate_tinyclip_cola.py \
+            --image-model artifacts/tinyclip-8m/tinyclip_image.onnx \
+            --text-model artifacts/tinyclip-8m/tinyclip_text_dynamic_int8.onnx \
+            --processor artifacts/tinyclip-8m/processor \
+            --tokenizer artifacts/tinyclip-8m/tokenizer \
+            --output artifacts/retrieval/tinyclip-8m-cola.json \
+            --label tinyclip-8m-fp32-image-int8-text
+
+      - name: Evaluate TinyCLIP 39M compositional matching on COLA
+        run: |
+          python tools/evaluate_tinyclip_cola.py \
+            --image-model artifacts/tinyclip-39m/tinyclip_image.onnx \
+            --text-model artifacts/tinyclip-39m/tinyclip_text_dynamic_int8.onnx \
+            --processor artifacts/tinyclip-39m/processor \
+            --tokenizer artifacts/tinyclip-39m/tokenizer \
+            --output artifacts/retrieval/tinyclip-39m-cola.json \
+            --label tinyclip-39m-fp32-image-int8-text
+
       - name: Record artifact sizes and SHA-256 hashes
         if: always()
         run: |
+          mkdir -p artifacts/retrieval
           find artifacts/tinyclip-8m -type f -printf '%s %p\\n' | sort -n
           find artifacts/retrieval -maxdepth 1 -type f -print0 | sort -z | xargs -0 -r sha256sum > artifacts/retrieval/SHA256SUMS.txt
           cat artifacts/retrieval/SHA256SUMS.txt

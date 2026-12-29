@@ -199,15 +199,21 @@ private fun MyMediaApp() {
             }
             val collision = context.contentResolver.query(
                 collection,
-                arrayOf(MediaStore.MediaColumns._ID),
-                "${MediaStore.MediaColumns.DISPLAY_NAME} = ? AND ${MediaStore.MediaColumns.RELATIVE_PATH} = ?",
-                arrayOf(newName, item.relativePath.orEmpty()),
+                arrayOf(MediaStore.MediaColumns._ID, MediaStore.MediaColumns.DISPLAY_NAME),
+                "${MediaStore.MediaColumns.RELATIVE_PATH} = ?",
+                arrayOf(item.relativePath.orEmpty()),
                 null
             )?.use { cursor ->
                 val idColumn = cursor.getColumnIndexOrThrow(MediaStore.MediaColumns._ID)
+                val nameColumn = cursor.getColumnIndexOrThrow(MediaStore.MediaColumns.DISPLAY_NAME)
                 var found = false
                 while (cursor.moveToNext()) {
-                    if (cursor.getLong(idColumn) != item.id) { found = true; break }
+                    if (cursor.getLong(idColumn) != item.id &&
+                        cursor.getString(nameColumn).equals(newName, ignoreCase = true)
+                    ) {
+                        found = true
+                        break
+                    }
                 }
                 found
             } ?: false

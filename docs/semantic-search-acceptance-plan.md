@@ -104,3 +104,20 @@ These are provisional targets, not measured results.
 - A separate evaluation workflow now exports the pinned TinyCLIP 8M checkpoint and compares it with the previously exported 39M checkpoint on the same deterministic COCO validation subset.
 - The screen uses COCO image-caption pairs, reports text-to-image and image-to-text Recall@1/5/10 plus median/mean rank, and records download failures and model labels.
 - It is an initial retrieval screen, not a substitute for the planned graded personal-library corpus or device testing. Photos only are covered; video and GIF retrieval remain untested.
+
+
+## Initial COCO image-caption retrieval screen (2026-12-29)
+
+A deterministic 100-image sample from the COCO 2017 validation split was used with all five human captions per image (500 text queries). Both models used an FP32 image tower and the experimentally validated INT8 text tower. No image download failed.
+
+| Metric | TinyCLIP 8M | TinyCLIP 39M |
+|---|---:|---:|
+| Image-to-text Recall@1 | 0.890 | 0.930 |
+| Image-to-text Recall@5 | 1.000 | 0.980 |
+| Image-to-text Recall@10 | 1.000 | 1.000 |
+| Text-to-image Recall@1 | 0.744 | 0.830 |
+| Text-to-image Recall@5 | 0.972 | 0.988 |
+| Text-to-image Recall@10 | 0.990 | 0.996 |
+| Text-to-image median rank | 1 | 1 |
+
+This is a promising baseline, not the release acceptance test. COCO paired captions are not graded judgments of personal-library relevance and do not adequately isolate color/object binding or spatial relationships. A second screen uses the 210-pair COLA multiobjects split, where each pair swaps objects, attributes, or relations between two images and two captions. Both models are evaluated with pair accuracy requiring both assignments to rank correctly.

@@ -108,3 +108,19 @@ That proof-of-concept is useful architectural evidence, not proof that its small
 - The uploaded export artifact is **88,458,037 bytes** compressed. This is an export and CPU-execution result only; it does not prove Android runtime compatibility or acceptable retrieval quality.
 - Upstream reports 41.1% ImageNet top-1 for TinyCLIP 8M versus 63.5% for the 39M variant. ImageNet classification accuracy is not a direct retrieval score, but the gap is a warning against selecting the 8M model based on footprint alone.
 - A deterministic COCO caption-retrieval screen has been added to compare both models on the same 100-image validation sample. It reports bidirectional Recall@K and rank metrics; results must be reviewed before any model is approved.
+
+
+## COCO retrieval screen results (2026-12-29)
+
+The 8M and 39M candidates were evaluated on the same deterministic sample of 100 COCO 2017 validation images and 500 human captions. Both used an FP32 image tower and the selective INT8 text tower. All 100 images downloaded successfully.
+
+| Metric | TinyCLIP 8M | TinyCLIP 39M |
+|---|---:|---:|
+| Image-to-text Recall@1 | 89.0% | 93.0% |
+| Image-to-text Recall@5 | 100% | 98.0% |
+| Image-to-text Recall@10 | 100% | 100% |
+| Text-to-image Recall@1 | 74.4% | 83.0% |
+| Text-to-image Recall@5 | 97.2% | 98.8% |
+| Text-to-image Recall@10 | 99.0% | 99.6% |
+
+The 39M model has the higher top-1 text-to-image score, while the 8M model is close at Recall@5 with substantially smaller graph files. This small paired-caption benchmark does not establish compositional retrieval quality or performance on personal photos. The 210-pair COLA multiobjects test has been added to measure correct matching when objects, attributes, and spatial relations are swapped between image/caption pairs. No model is approved until that result, broader corpus testing, and Android runtime validation are reviewed.
