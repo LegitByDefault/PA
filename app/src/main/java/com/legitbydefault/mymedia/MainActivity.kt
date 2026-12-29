@@ -60,6 +60,7 @@ import androidx.work.PeriodicWorkRequestBuilder
 import androidx.work.WorkManager
 import androidx.work.WorkInfo
 import com.legitbydefault.mymedia.semantic.MediaEmbeddingWorker
+import com.legitbydefault.mymedia.semantic.TinyClipEncoderProvider
 import androidx.media3.common.MediaItem as PlayerMediaItem
 import androidx.media3.common.Player
 import androidx.media3.exoplayer.ExoPlayer
@@ -92,6 +93,11 @@ private fun MyMediaApp() {
     var media by remember { mutableStateOf<List<MediaItem>>(emptyList()) }
     var granted by remember { mutableStateOf(hasMediaPermission(context)) }
     var query by remember { mutableStateOf("") }
+    var visualSearchMode by remember { mutableStateOf(false) }
+    var visualResults by remember { mutableStateOf<List<MediaItem>?>(null) }
+    var visualSearchError by remember { mutableStateOf<String?>(null) }
+    var isVisualSearching by remember { mutableStateOf(false) }
+    var visualSearchRequestToken by remember { mutableIntStateOf(0) }
     var selectedFilter by remember { mutableStateOf("All") }
     var selectedTab by remember { mutableStateOf("Pictures") }
     var openedAlbum by remember { mutableStateOf<String?>(null) }
@@ -141,6 +147,50 @@ private fun MyMediaApp() {
     var mediaRefreshToken by remember { mutableIntStateOf(0) }
     var isLoadingMedia by remember { mutableStateOf(false) }
     var localIndexStats by remember { mutableStateOf(MediaIndexStats(0, 0, 0L)) }
+
+    fun refreshIndexStats() {
+        scope.launch {
+            localIndexStats = withContext(Dispatchers.IO) {
+                val database = MediaIndexDatabase(context)
+                try {
+                    database.stats()
+                } finally {
+                    database.close()
+                }
+            }
+        }
+    }
+
+    fun runVisualSearch() {
+        val searchText = query.trim()
+        if (searchText.isBlank() || isVisualSearching) return
+        visualSearchRequestToken += 1
+        val requestToken = visualSearchRequestToken
+        visualResults = null
+        visualSearchError = null
+        isVisualSearching = true
+        scope.launch {
+            try {
+                val matches = withContext(Dispatchers.IO) {
+                    val encoder = TinyClipEncoderProvider.get(context)
+                    val queryEmbedding = encoder.encodeText(searchText)
+                    val database = MediaIndexDatabase(context)
+                    try {
+                        database.searchEmbeddings(queryEmbedding, encoder.modelKey).map { it.item }
+                    } finally {
+                        database.close()
+                    }
+                }
+                if (requestToken == visualSearchRequestToken) visualResults = matches
+            } catch (error: Exception) {
+                if (requestToken == visualSearchRequestToken) {
+                    visualSearchError = error.localizedMessage ?: "Visual search failed."
+                }
+            } finally {
+                isVisualSearching = false
+            }
+        }
+    }
 
     fun refresh() {
         mediaRefreshToken += 1
@@ -380,6 +430,7 @@ private fun MyMediaApp() {
                 onChooseDestination = { destinationFolderPicker.launch(destinationTreeUri?.let(Uri::parse)) },
                 localIndexStats = localIndexStats,
                 onIndexNow = { MediaEmbeddingWorker.enqueue(context) },
+                onRefreshStats = { refreshIndexStats() },
                 onClearDestination = {
                     destinationTreeUri?.let { raw ->
                         runCatching {
@@ -418,9 +469,14 @@ private fun MyMediaApp() {
             Spacer(Modifier.height(22.dp))
             OutlinedTextField(
                 value = query,
-                onValueChange = { query = it },
+                onValueChange = {
+                    query = it
+                    visualSearchRequestToken += 1
+                    visualResults = null
+                    visualSearchError = null
+                },
                 modifier = Modifier.fillMaxWidth(),
-                placeholder = { Text("Search filenames") },
+                placeholder = { Text(if (visualSearchMode) "Describe what you're looking for" else "Search filenames") },
                 leadingIcon = { Icon(Icons.Default.Search, contentDescription = null) },
                 singleLine = true,
                 shape = RoundedCornerShape(14.dp),
@@ -432,7 +488,57 @@ private fun MyMediaApp() {
                     cursorColor = Accent
                 )
             )
-            Spacer(Modifier.height(14.dp))
+            Spacer(Modifier.height(8.dp))
+            Row(
+                Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                FilterChip(
+                    selected = !visualSearchMode,
+                    onClick = {
+                        visualSearchMode = false
+                        visualSearchRequestToken += 1
+                        visualResults = null
+                        visualSearchError = null
+                    },
+                    label = { Text("Filename") }
+                )
+                FilterChip(
+                    selected = visualSearchMode,
+                    onClick = {
+                        visualSearchMode = true
+                        visualSearchRequestToken += 1
+                        visualResults = null
+                        visualSearchError = null
+                    },
+                    label = { Text("Visual") }
+                )
+                if (visualSearchMode) {
+                    TextButton(
+                        onClick = { runVisualSearch() },
+                        enabled = query.isNotBlank() && !isVisualSearching
+                    ) {
+                        if (isVisualSearching) {
+                            CircularProgressIndicator(
+                                modifier = Modifier.size(16.dp),
+                                color = Accent,
+                                strokeWidth = 2.dp
+                            )
+                            Spacer(Modifier.width(6.dp))
+                        }
+                        Text(if (isVisualSearching) "Searching" else "Search contents", color = Accent)
+                    }
+                }
+            }
+            if (visualSearchError != null) {
+                Text(visualSearchError!!, color = Color(0xFFFF8A80), style = MaterialTheme.typography.bodySmall)
+            } else if (visualSearchMode && query.isNotBlank() && visualResults == null && !isVisualSearching) {
+                Text("Enter a description, then tap Search contents. Results include only media already indexed.", color = Color.LightGray, style = MaterialTheme.typography.bodySmall)
+            } else if (visualSearchMode && visualResults != null) {
+                Text("${visualResults!!.size} visual matches", color = Color.LightGray, style = MaterialTheme.typography.bodySmall)
+            }
+            Spacer(Modifier.height(10.dp))
             Row(
                 Modifier.horizontalScroll(rememberScrollState()),
                 horizontalArrangement = Arrangement.spacedBy(8.dp)
@@ -488,7 +594,10 @@ private fun MyMediaApp() {
                     }
                 }
             } else {
-                val filtered = media.filter { item ->
+                val searchSource = if (visualSearchMode && query.isNotBlank()) {
+                    visualResults.orEmpty()
+                } else media
+                val filtered = searchSource.filter { item ->
                     val typeMatch = when (selectedFilter) {
                         "Photos" -> item.kind == MediaKind.PHOTO
                         "Videos" -> item.kind == MediaKind.VIDEO
@@ -496,10 +605,10 @@ private fun MyMediaApp() {
                         "Favorites" -> item.uri.toString() in favorites
                         else -> true
                     }
-                    val queryMatch = query.isBlank() || item.name.contains(query, ignoreCase = true)
+                    val queryMatch = visualSearchMode || query.isBlank() || item.name.contains(query, ignoreCase = true)
                     typeMatch && queryMatch
                 }.let { list ->
-                    when (selectedSort) {
+                    if (visualSearchMode && query.isNotBlank()) list else when (selectedSort) {
                         "Oldest" -> list.sortedBy { it.dateAdded }
                         "Name" -> list.sortedBy { it.name.lowercase(Locale.ROOT) }
                         else -> list.sortedByDescending { it.dateAdded }
@@ -878,6 +987,7 @@ private fun SettingsPage(
     onClearDestination: () -> Unit,
     localIndexStats: MediaIndexStats,
     onIndexNow: () -> Unit,
+    onRefreshStats: () -> Unit,
     onBack: () -> Unit
 ) {
     val context = LocalContext.current
@@ -888,6 +998,11 @@ private fun SettingsPage(
         it.state == WorkInfo.State.ENQUEUED ||
             it.state == WorkInfo.State.RUNNING ||
             it.state == WorkInfo.State.BLOCKED
+    }
+    var wasIndexing by remember { mutableStateOf(false) }
+    LaunchedEffect(isIndexing) {
+        if (wasIndexing && !isIndexing) onRefreshStats()
+        wasIndexing = isIndexing
     }
     Column(
         Modifier.fillMaxSize().background(Ink).padding(horizontal = 20.dp)
@@ -926,7 +1041,7 @@ private fun SettingsPage(
             Text(if (localIndexStats.lastScanAt > 0L) "Last scan: " + SimpleDateFormat("MMM d, yyyy h:mm a", Locale.getDefault()).format(Date(localIndexStats.lastScanAt)) else "No completed local scan yet.", color = Color.LightGray, style = MaterialTheme.typography.bodySmall)
             Text(if (isIndexing) "Visual indexing is queued or running." else "Visual indexing is idle.", color = if (isIndexing) Accent else Color.LightGray, style = MaterialTheme.typography.bodySmall)
             if (isIndexing) LinearProgressIndicator(modifier = Modifier.fillMaxWidth(), color = Accent)
-            Text("Metadata and normalized visual embeddings are stored locally. The bundled image and text models run on this device; media and search queries are not uploaded. Natural-language search controls are still being completed.", color = Color.LightGray, style = MaterialTheme.typography.bodySmall)
+            Text("Metadata and normalized visual embeddings are stored locally. Use Visual mode in the gallery search bar to search indexed photos and sampled video/GIF frames. The bundled image and text models run on this device; media and search queries are not uploaded.", color = Color.LightGray, style = MaterialTheme.typography.bodySmall)
             TextButton(onClick = onIndexNow) { Text("Index now", color = Accent) }
         }
         Spacer(Modifier.height(20.dp))
@@ -968,7 +1083,7 @@ private fun HelpPage(onBack: () -> Unit) {
         Text("Pictures shows the media list. Albums groups items using Android's folder/album metadata. Folders lets you move through folders that contain indexed media. This is not an unrestricted file manager and empty folders are not currently listed.", color = Paper)
         Spacer(Modifier.height(16.dp))
         Text("SEARCH AND FILTERS", color = Accent, style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold)
-        Text("Search currently matches file names only. Use All, Photos, Videos, GIFs, or Favorites to narrow the gallery. A local catalog stores file metadata and on-device visual embeddings. The gallery refresh and a background scan about every 12 hours queue embedding work in small batches when battery is not low. Photos are indexed directly; videos use representative frames, and GIFs use available sampled frames or a first-frame fallback. Natural-language visual search controls are not active yet. When Android grants access to selected media only, the catalog does not delete unseen records.", color = Paper)
+        Text("Filename mode searches names. Visual mode compares your description against locally indexed photos and representative video/GIF frames. Results are ranked by similarity and may miss small objects or complex relationships. The first visual search may take longer while the bundled model is loaded. The gallery refresh and a background scan about every 12 hours queue embedding work in small batches when battery is not low. When Android grants access to selected media only, the catalog does not delete unseen records.", color = Paper)
         Spacer(Modifier.height(16.dp))
         Text("VIEW, SHARE, AND FAVORITES", color = Accent, style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold)
         Text("Tap an item to open it. Tap the star at the top-right of any thumbnail to add or remove it from Favorites; a filled gold star means it is saved. The same star control is available in the full-screen viewer. Favorites are stored on this device and can be shown with the Favorites filter. Photos display in the viewer; videos and GIFs play in the app. Use Share to send the original file through Android's Sharesheet. Available destinations depend on apps installed on your device.", color = Paper)
