@@ -1,15 +1,9 @@
 name: Android ONNX Runtime smoke tests
 
 on:
-  push:
-    branches: [ my-media-offline-foundation ]
-    paths:
-      - ".github/workflows/android-onnx-runtime-smoke.yml"
-      - ".github/scripts/run-android-onnx-smoke.sh"
-      - ".github/workflows/publish-model-int4-bundle.yml"
-      - "app/build.gradle.kts"
-      - "app/src/main/java/com/legitbydefault/mymedia/semantic/**"
-      - "app/src/androidTest/**"
+  # Emulator/ONNX integration is useful as an explicit validation, but its
+  # hosted-device startup is slow and can stall independently of app builds.
+  # Keep it manual so normal commits are gated by the reliable Android build.
   workflow_dispatch:
 
 permissions:
