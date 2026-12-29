@@ -2,10 +2,12 @@ package com.legitbydefault.mymedia
 
 import android.Manifest
 import android.content.Context
+import android.net.Uri
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.app.Activity
 import android.app.RecoverableSecurityException
+import android.content.ContentValues
 import android.provider.MediaStore
 import android.widget.Toast
 import android.os.Build
@@ -114,6 +116,10 @@ private fun MyMediaApp() {
     LaunchedEffect(previewEnabled) { if (!previewEnabled) previewItem = null }
     var openedMedia by remember { mutableStateOf<MediaItem?>(null) }
     var showDeleteConfirmation by remember { mutableStateOf(false) }
+    var destinationTreeUri by remember { mutableStateOf(context.getSharedPreferences("my_media_local", Context.MODE_PRIVATE).getString("destination_tree_uri", null)) }
+    var fileOperationMode by remember { mutableStateOf<String?>(null) }
+    var fileOperationBusy by remember { mutableStateOf(false) }
+    var pendingMoveDelete by remember { mutableStateOf(false) }
     var favorites by remember {
         mutableStateOf(
             context.getSharedPreferences("my_media_local", Context.MODE_PRIVATE)
@@ -146,8 +152,31 @@ private fun MyMediaApp() {
         ActivityResultContracts.StartIntentSenderForResult()
     ) { result ->
         if (result.resultCode == Activity.RESULT_OK) {
+            if (pendingMoveDelete) Toast.makeText(context, "Move completed.", Toast.LENGTH_SHORT).show()
+            pendingMoveDelete = false
             openedMedia = null
             refresh()
+        } else if (pendingMoveDelete) {
+            pendingMoveDelete = false
+            Toast.makeText(context, "Copy created; original kept because deletion was not approved.", Toast.LENGTH_LONG).show()
+        }
+    }
+
+    val destinationFolderPicker = rememberLauncherForActivityResult(
+        ActivityResultContracts.OpenDocumentTree()
+    ) { uri ->
+        if (uri != null) {
+            val flags = Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION
+            runCatching { context.contentResolver.takePersistableUriPermission(uri, flags) }
+                .onSuccess {
+                    destinationTreeUri = uri.toString()
+                    context.getSharedPreferences("my_media_local", Context.MODE_PRIVATE)
+                        .edit().putString("destination_tree_uri", uri.toString()).apply()
+                    Toast.makeText(context, "Destination folder saved.", Toast.LENGTH_SHORT).show()
+                }
+                .onFailure {
+                    Toast.makeText(context, "Android did not grant persistent folder access.", Toast.LENGTH_LONG).show()
+                }
         }
     }
 
@@ -159,6 +188,8 @@ private fun MyMediaApp() {
             } else {
                 val deleted = context.contentResolver.delete(item.uri, null, null)
                 if (deleted > 0) {
+                    if (pendingMoveDelete) Toast.makeText(context, "Move completed.", Toast.LENGTH_SHORT).show()
+                    pendingMoveDelete = false
                     openedMedia = null
                     refresh()
                 } else {
@@ -166,11 +197,15 @@ private fun MyMediaApp() {
                 }
             }
         } catch (error: RecoverableSecurityException) {
+            pendingMoveDelete = pendingMoveDelete || false
             deleteApproval.launch(
                 IntentSenderRequest.Builder(error.userAction.actionIntent.intentSender).build()
             )
         } catch (error: SecurityException) {
-            Toast.makeText(context, "Android denied permission to delete this file.", Toast.LENGTH_LONG).show()
+            if (pendingMoveDelete) {
+                pendingMoveDelete = false
+                Toast.makeText(context, "Copy created; original kept because deletion was denied.", Toast.LENGTH_LONG).show()
+            } else Toast.makeText(context, "Android denied permission to delete this file.", Toast.LENGTH_LONG).show()
         } catch (error: Exception) {
             Toast.makeText(context, "Delete failed: ${error.localizedMessage ?: "unknown error"}", Toast.LENGTH_LONG).show()
         }
@@ -231,6 +266,22 @@ private fun MyMediaApp() {
                         .edit().putBoolean("press_preview_enabled", enabled).apply()
                 },
                 onOpenHelp = { showHelp = true },
+                destinationFolderName = destinationTreeUri?.let { raw ->
+                    runCatching { androidx.documentfile.provider.DocumentFile.fromTreeUri(context, Uri.parse(raw))?.name }.getOrNull()
+                },
+                onChooseDestination = { destinationFolderPicker.launch(destinationTreeUri?.let(Uri::parse)) },
+                onClearDestination = {
+                    destinationTreeUri?.let { raw ->
+                        runCatching {
+                            context.contentResolver.releasePersistableUriPermission(
+                                Uri.parse(raw),
+                                Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION
+                            )
+                        }
+                    }
+                    destinationTreeUri = null
+                    context.getSharedPreferences("my_media_local", Context.MODE_PRIVATE).edit().remove("destination_tree_uri").apply()
+                },
                 onBack = { showSettings = false }
             )
         } else Column(
@@ -522,6 +573,9 @@ private fun MyMediaApp() {
                     item = item,
                     onDismiss = { openedMedia = null },
                     onDelete = { showDeleteConfirmation = true },
+                    onCopy = { fileOperationMode = "Copy" },
+                    onMove = { fileOperationMode = "Move" },
+                    hasDestinationFolder = destinationTreeUri != null,
                     onShare = {
                         val shareIntent = Intent(Intent.ACTION_SEND).apply {
                             type = item.mimeType.ifBlank { "*/*" }
@@ -547,6 +601,49 @@ private fun MyMediaApp() {
                         }
                         context.startActivity(viewIntent)
                     }
+                )
+            }
+            if (fileOperationMode != null && openedMedia != null) {
+                AlertDialog(
+                    onDismissRequest = { if (!fileOperationBusy) fileOperationMode = null },
+                    title = { Text("${fileOperationMode} this file?") },
+                    text = {
+                        Text(if (fileOperationMode == "Move") "My Media will copy this file to the selected folder first, then ask Android to delete the original. If deletion is denied, both copies will remain." else "My Media will create a copy in the selected folder. Existing files will never be overwritten.")
+                    },
+                    confirmButton = {
+                        TextButton(enabled = !fileOperationBusy, onClick = {
+                            val item = openedMedia
+                            val tree = destinationTreeUri?.let(Uri::parse)
+                            val mode = fileOperationMode
+                            if (item != null && tree != null && mode != null) {
+                                fileOperationBusy = true
+                                scope.launch {
+                                    val copied = withContext(Dispatchers.IO) {
+                                        runCatching {
+                                            SafMediaOperations.copyToTree(context, item.uri, item.name, item.mimeType, tree)
+                                        }
+                                    }
+                                    fileOperationBusy = false
+                                    fileOperationMode = null
+                                    copied.onSuccess {
+                                        Toast.makeText(context, "Copied to selected folder.", Toast.LENGTH_SHORT).show()
+                                        if (mode == "Move") {
+                                            pendingMoveDelete = true
+                                            requestDelete(item)
+                                        }
+                                    }.onFailure { error ->
+                                        Toast.makeText(context, error.localizedMessage ?: "File operation failed.", Toast.LENGTH_LONG).show()
+                                    }
+                                }
+                            }
+                        }) { Text(if (fileOperationBusy) "Working…" else fileOperationMode ?: "Continue") }
+                    },
+                    dismissButton = {
+                        TextButton(enabled = !fileOperationBusy, onClick = { fileOperationMode = null }) { Text("Cancel") }
+                    },
+                    containerColor = Panel,
+                    titleContentColor = Paper,
+                    textContentColor = Paper
                 )
             }
             if (showDeleteConfirmation && openedMedia != null) {
@@ -598,6 +695,9 @@ private fun SettingsPage(
     previewEnabled: Boolean,
     onPreviewEnabledChange: (Boolean) -> Unit,
     onOpenHelp: () -> Unit,
+    destinationFolderName: String?,
+    onChooseDestination: () -> Unit,
+    onClearDestination: () -> Unit,
     onBack: () -> Unit
 ) {
     Column(
@@ -625,6 +725,19 @@ private fun SettingsPage(
                 )
             }
             Switch(checked = previewEnabled, onCheckedChange = onPreviewEnabledChange)
+        }
+        Spacer(Modifier.height(20.dp))
+        Text("FILE OPERATIONS", color = Accent, style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold)
+        Spacer(Modifier.height(8.dp))
+        Column(Modifier.fillMaxWidth().background(Panel, RoundedCornerShape(14.dp)).padding(16.dp)) {
+            Text("Destination folder", color = Paper, fontWeight = FontWeight.SemiBold)
+            Spacer(Modifier.height(4.dp))
+            Text(destinationFolderName ?: "No destination selected", color = Color.LightGray, style = MaterialTheme.typography.bodySmall)
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                TextButton(onClick = onChooseDestination) { Text(if (destinationFolderName == null) "Choose folder" else "Change folder", color = Accent) }
+                if (destinationFolderName != null) TextButton(onClick = onClearDestination) { Text("Remove access", color = Color(0xFFFF9999)) }
+            }
+            Text("Copy creates a separate file. Move copies first and only deletes the original after Android approves it. Name collisions are rejected; files are never silently overwritten.", color = Color.LightGray, style = MaterialTheme.typography.bodySmall)
         }
         Spacer(Modifier.height(18.dp))
         TextButton(onClick = onOpenHelp) { Text("Help & how to use My Media", color = Accent) }
@@ -661,7 +774,7 @@ private fun HelpPage(onBack: () -> Unit) {
         Text("When enabled in Settings, touch and hold a video or GIF in the grid to preview it. Video preview repeats. Starting another preview stops the previous one. Turn the setting off to disable this gesture.", color = Paper)
         Spacer(Modifier.height(16.dp))
         Text("FILE MANAGEMENT", color = Accent, style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold)
-        Text("Delete is available from the item viewer and always requires an in-app confirmation. Android may then show its own approval screen, especially for files created by another app. Copy, move, rename, and folder-scope controls are still being developed.", color = Paper)
+        Text("Delete is available from the item viewer and always requires an in-app confirmation. Choose a destination folder in Settings to enable Copy and Move. Copy never overwrites an existing file. Move copies first, then asks Android to approve deletion of the original; if approval is denied, both copies remain. Rename is still being developed.", color = Paper)
         Spacer(Modifier.height(24.dp))
     }
 }
@@ -672,6 +785,9 @@ private fun MediaViewerDialog(
     onDismiss: () -> Unit,
     onShare: () -> Unit,
     onDelete: () -> Unit,
+    onCopy: () -> Unit,
+    onMove: () -> Unit,
+    hasDestinationFolder: Boolean,
     isFavorite: Boolean,
     onToggleFavorite: () -> Unit,
     onOpenExternal: () -> Unit
@@ -699,6 +815,12 @@ private fun MediaViewerDialog(
                     Icon(Icons.Default.Share, contentDescription = "Share", tint = Accent)
                 }
                 TextButton(onClick = onDelete) { Text("Delete", color = Color(0xFFFF7777)) }
+            }
+            if (hasDestinationFolder) {
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
+                    TextButton(onClick = onCopy) { Text("Copy to folder", color = Accent) }
+                    TextButton(onClick = onMove) { Text("Move to folder", color = Accent) }
+                }
             }
             Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
                 when (item.kind) {
