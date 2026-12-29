@@ -577,6 +577,20 @@ private fun MyMediaApp() {
                                         isPreviewing = previewItem?.uri == item.uri,
                                         previewPlayer = previewPlayer,
                                         onClick = { openedMedia = item },
+
+                                        isFavorite = item.uri.toString() in favorites,
+
+                                        onToggleFavorite = {
+
+                                            val key = item.uri.toString()
+
+                                            val updated = favorites.toMutableSet().apply { if (!add(key)) remove(key) }
+
+                                            favorites = updated
+
+                                            context.getSharedPreferences("my_media_local", Context.MODE_PRIVATE).edit().putStringSet("favorites", updated).apply()
+
+                                        },
                                         onLongPress = {
                                             if (previewEnabled && item.kind != MediaKind.PHOTO) previewItem = item
                                         }
@@ -613,6 +627,20 @@ private fun MyMediaApp() {
                                         isPreviewing = previewItem?.uri == item.uri,
                                         previewPlayer = previewPlayer,
                                         onClick = { openedMedia = item },
+
+                                        isFavorite = item.uri.toString() in favorites,
+
+                                        onToggleFavorite = {
+
+                                            val key = item.uri.toString()
+
+                                            val updated = favorites.toMutableSet().apply { if (!add(key)) remove(key) }
+
+                                            favorites = updated
+
+                                            context.getSharedPreferences("my_media_local", Context.MODE_PRIVATE).edit().putStringSet("favorites", updated).apply()
+
+                                        },
                                         onLongPress = {
                                             if (previewEnabled && item.kind != MediaKind.PHOTO) previewItem = item
                                         }
@@ -665,6 +693,20 @@ private fun MyMediaApp() {
                                 isPreviewing = previewItem?.uri == item.uri,
                                 previewPlayer = previewPlayer,
                                 onClick = { openedMedia = item },
+
+                                isFavorite = item.uri.toString() in favorites,
+
+                                onToggleFavorite = {
+
+                                    val key = item.uri.toString()
+
+                                    val updated = favorites.toMutableSet().apply { if (!add(key)) remove(key) }
+
+                                    favorites = updated
+
+                                    context.getSharedPreferences("my_media_local", Context.MODE_PRIVATE).edit().putStringSet("favorites", updated).apply()
+
+                                },
                                 onLongPress = {
                                     if (previewEnabled && item.kind != MediaKind.PHOTO) previewItem = item
                                 }
@@ -909,7 +951,7 @@ private fun HelpPage(onBack: () -> Unit) {
         Text("Search currently matches file names only. Use All, Photos, Videos, GIFs, or Favorites to narrow the gallery. A local metadata catalog is maintained on this device and refreshed when the gallery scans; a background scan runs about every 12 hours. The catalog stores file metadata, not visual embeddings. Natural-language visual search is not available yet. When Android grants access to selected media only, the catalog does not delete unseen records.", color = Paper)
         Spacer(Modifier.height(16.dp))
         Text("VIEW, SHARE, AND FAVORITES", color = Accent, style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold)
-        Text("Tap an item to open it. Photos display in the viewer; videos and GIFs play in the app. Use Share to send the original file through Android's Sharesheet. Available destinations depend on apps installed on your device. Save marks an item as a favorite on this device.", color = Paper)
+        Text("Tap an item to open it. Tap the star at the top-right of any thumbnail to add or remove it from Favorites; a filled gold star means it is saved. The same star control is available in the full-screen viewer. Favorites are stored on this device and can be shown with the Favorites filter. Photos display in the viewer; videos and GIFs play in the app. Use Share to send the original file through Android's Sharesheet. Available destinations depend on apps installed on your device.", color = Paper)
         Spacer(Modifier.height(16.dp))
         Text("PRESS-AND-PREVIEW", color = Accent, style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold)
         Text("When enabled in Settings, touch and hold a video or GIF in the grid to preview it. Video preview repeats. Starting another preview stops the previous one. Turn the setting off to disable this gesture.", color = Paper)
@@ -1067,7 +1109,9 @@ private fun MediaThumbnail(
     isPreviewing: Boolean,
     previewPlayer: ExoPlayer,
     onClick: () -> Unit,
-    onLongPress: () -> Unit
+    onLongPress: () -> Unit,
+    isFavorite: Boolean,
+    onToggleFavorite: () -> Unit
 ) {
     val gifPreviewDrawable = remember { mutableStateOf<AnimatedImageDrawable?>(null) }
     DisposableEffect(item.uri, isPreviewing) {
@@ -1111,6 +1155,18 @@ private fun MediaThumbnail(
             )
         } else {
             LocalMediaThumbnail(item = item)
+        }
+        Box(
+            Modifier.align(Alignment.TopEnd).padding(4.dp)
+                .background(Color.Black.copy(alpha = .68f), RoundedCornerShape(20.dp))
+                .size(30.dp).clickable(onClick = onToggleFavorite),
+            contentAlignment = Alignment.Center
+        ) {
+            Text(
+                if (isFavorite) "★" else "☆",
+                color = if (isFavorite) Color(0xFFFFD54F) else Color.White,
+                style = MaterialTheme.typography.titleMedium
+            )
         }
         if (item.kind != MediaKind.PHOTO && !isPreviewing) {
             Text(
