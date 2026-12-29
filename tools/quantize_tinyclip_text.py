@@ -116,7 +116,6 @@ def main() -> None:
         raise RuntimeError("No quantizable MatMul/Gemm nodes were found in the text graph")
 
     candidates = []
-    best_candidate_path = None
     with tempfile.TemporaryDirectory(prefix="tinyclip-quant-", dir=args.output.parent) as temp_dir:
         temp_root = Path(temp_dir)
         for label, weight_type, per_channel, nodes in specs:
@@ -155,11 +154,6 @@ def main() -> None:
                 "size_reduction_percent": (1.0 - size_bytes / args.fp32.stat().st_size) * 100.0,
                 "passes_screen": minimum >= args.minimum_cosine,
             })
-            if best_candidate_path is None or minimum > max(
-                item["minimum_embedding_cosine"] for item in candidates[:-1]
-            ):
-                best_candidate_path = candidate_path
-                best_candidate_label = label
 
         passing = [item for item in candidates if item["passes_screen"]]
         best = max(passing or candidates, key=lambda item: item["minimum_embedding_cosine"])
@@ -191,35 +185,6 @@ def main() -> None:
             f"No selective INT8 candidate met cosine threshold {args.minimum_cosine:.4f}; "
             f"best was {best['minimum_embedding_cosine']:.6f}. FP32 remains the baseline."
         )
-
-    passing = [item for item in candidates if item["passes_screen"]]
-    best = max(passing or candidates, key=lambda item: item["minimum_embedding_cosine"])
-    report = {
-        "fp32_model": args.fp32.name,
-        "minimum_cosine_threshold": args.minimum_cosine,
-        "graph_node_counts": {
-            "linear_matmul_gemm": linear_count,
-            "mlp_fc1_fc2_dense": mlp_count,
-            "mlp_fc2": fc2_count,
-        },
-        "candidates": candidates,
-        "best_candidate": best,
-        "approval_status": (
-            "experimental_only; Android and retrieval tests pending"
-            if passing else "no_candidate_passed; retain FP32 baseline"
-        ),
-    }
-    report_path = args.output.with_suffix(".validation.json")
-    report_path.write_text(json.dumps(report, indent=2) + "\n", encoding="utf-8")
-    print(json.dumps(report, indent=2))
-
-    if not passing:
-        raise RuntimeError(
-            f"No selective INT8 candidate met cosine threshold {args.minimum_cosine:.4f}; "
-            f"best was {best['minimum_embedding_cosine']:.6f}. FP32 remains the baseline."
-        )
-
-    args.output.write_bytes((args.output.parent / best["file"]).read_bytes())
 
 
 if __name__ == "__main__":
