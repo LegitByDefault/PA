@@ -49,7 +49,7 @@ object ModelAssetInstaller {
             imageFile.length() == expectedImageBytes &&
             textFile.length() == expectedTextBytes
         ) {
-            return InstalledModelFiles(imageFile, textFile, modelId, revision)
+            return InstalledModelFiles(imageFile, textFile, modelId, revision, imageHash, textHash)
         }
 
         val temporaryDir = File(parent, INSTALL_DIRECTORY + ".tmp")
