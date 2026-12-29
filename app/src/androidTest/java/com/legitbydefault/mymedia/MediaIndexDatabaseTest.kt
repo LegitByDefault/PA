@@ -87,6 +87,44 @@ class MediaIndexDatabaseTest {
         }
     }
 
+    @Test
+    fun searchRanksTheClosestEmbeddingFirst() {
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        context.deleteDatabase(DATABASE_NAME)
+        val database = MediaIndexDatabase(context)
+        val closest = MediaItem(
+            id = 7002L,
+            uri = Uri.parse("content://media/external/images/media/7002"),
+            name = "red-car.jpg",
+            mimeType = "image/jpeg",
+            dateAdded = 100L,
+            bucketId = null,
+            bucketName = null,
+            relativePath = null,
+            kind = MediaKind.PHOTO,
+            dateModified = 200L,
+            sizeBytes = 300L
+        )
+        val other = closest.copy(
+            id = 7003L,
+            uri = Uri.parse("content://media/external/images/media/7003"),
+            name = "blue-sky.jpg"
+        )
+        try {
+            assertTrue(database.sync(listOf(closest, other), removeMissing = false, scanStartedAt = 3_000L))
+            assertTrue(database.storeEmbedding(closest.uri.toString(), closest.dateModified, closest.sizeBytes, MODEL_KEY, floatArrayOf(1f, 0f, 0f)))
+            assertTrue(database.storeEmbedding(other.uri.toString(), other.dateModified, other.sizeBytes, MODEL_KEY, floatArrayOf(0f, 1f, 0f)))
+
+            val hits = database.searchEmbeddings(floatArrayOf(1f, 0f, 0f), MODEL_KEY)
+            assertEquals(2, hits.size)
+            assertEquals(closest.uri, hits.first().item.uri)
+            assertTrue(hits.first().score > hits.last().score)
+        } finally {
+            database.close()
+            context.deleteDatabase(DATABASE_NAME)
+        }
+    }
+
     companion object {
         private const val DATABASE_NAME = "my_media_index.db"
         private const val MODEL_KEY = "tinyclip-test-model"
