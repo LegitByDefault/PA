@@ -17,6 +17,18 @@ import kotlin.math.roundToInt
 internal object MediaFrameEmbedding {
     private const val MAX_DECODED_SIDE = 1024
 
+    /** Takes ownership of a decoded frame and caps retained frame memory before preprocessing. */
+    internal fun limitDecodedSize(bitmap: Bitmap): Bitmap {
+        val longestSide = max(bitmap.width, bitmap.height)
+        if (longestSide <= MAX_DECODED_SIDE) return bitmap
+        val scale = MAX_DECODED_SIDE.toDouble() / longestSide
+        val width = (bitmap.width * scale).roundToInt().coerceAtLeast(1)
+        val height = (bitmap.height * scale).roundToInt().coerceAtLeast(1)
+        val scaled = Bitmap.createScaledBitmap(bitmap, width, height, true)
+        if (scaled !== bitmap) bitmap.recycle()
+        return scaled
+    }
+
     fun encode(context: Context, encoder: TinyClipEncoder, item: MediaItem): FloatArray? {
         return when (item.kind) {
             MediaKind.PHOTO -> encodeStill(context, encoder, item.uri)
@@ -96,6 +108,7 @@ internal object MediaFrameEmbedding {
             positions.mapNotNull { position ->
                 try {
                     retriever.getFrameAtTime(position, MediaMetadataRetriever.OPTION_CLOSEST_SYNC)
+                        ?.let(::limitDecodedSize)
                 } catch (error: SecurityException) {
                     throw error
                 } catch (_: Exception) {
