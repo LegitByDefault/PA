@@ -192,8 +192,13 @@ private fun MyMediaApp() {
         try {
             MediaNamePolicy.requireValidDisplayName(newName)
             if (newName == item.name) return
+            val collection = if (item.kind == MediaKind.VIDEO) {
+                MediaStore.Video.Media.EXTERNAL_CONTENT_URI
+            } else {
+                MediaStore.Images.Media.EXTERNAL_CONTENT_URI
+            }
             val collision = context.contentResolver.query(
-                MediaStore.Images.Media.EXTERNAL_CONTENT_URI,
+                collection,
                 arrayOf(MediaStore.MediaColumns._ID),
                 "${MediaStore.MediaColumns.DISPLAY_NAME} = ? AND ${MediaStore.MediaColumns.RELATIVE_PATH} = ?",
                 arrayOf(newName, item.relativePath.orEmpty()),
@@ -206,21 +211,7 @@ private fun MyMediaApp() {
                 }
                 found
             } ?: false
-            val videoCollision = context.contentResolver.query(
-                MediaStore.Video.Media.EXTERNAL_CONTENT_URI,
-                arrayOf(MediaStore.MediaColumns._ID),
-                "${MediaStore.MediaColumns.DISPLAY_NAME} = ? AND ${MediaStore.MediaColumns.RELATIVE_PATH} = ?",
-                arrayOf(newName, item.relativePath.orEmpty()),
-                null
-            )?.use { cursor ->
-                val idColumn = cursor.getColumnIndexOrThrow(MediaStore.MediaColumns._ID)
-                var found = false
-                while (cursor.moveToNext()) {
-                    if (cursor.getLong(idColumn) != item.id) { found = true; break }
-                }
-                found
-            } ?: false
-            if (collision || videoCollision) throw IllegalArgumentException("A file with that name already exists in this folder.")
+            if (collision) throw IllegalArgumentException("A file with that name already exists in this folder.")
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
                 pendingRename = item to newName
                 val request = MediaStore.createWriteRequest(context.contentResolver, listOf(item.uri))
