@@ -16,6 +16,7 @@ import torch
 import torch.nn as nn
 from PIL import Image
 from transformers import CLIPImageProcessor, CLIPTokenizer
+from tokenizers import AddedToken
 
 
 MODEL_ARCH = "TinyCLIP-auto-ViT-22M-32-Text-10M"
@@ -23,6 +24,7 @@ CHECKPOINT_URL = (
     "https://github.com/wkcn/TinyCLIP-model-zoo/releases/download/checkpoints/"
     "TinyCLIP-auto-ViT-22M-32-Text-10M-LAION400M.pt"
 )
+EXPECTED_CHECKPOINT_SHA256 = "fadfe0486c7eb64208d2cfe4dec08120b284a37a11dc2c63cb5dfbac0ed4f018"
 IMAGE_MEAN = (0.48145466, 0.4578275, 0.40821073)
 IMAGE_STD = (0.26862954, 0.26130258, 0.27577711)
 CONTEXT_LENGTH = 77
@@ -72,7 +74,7 @@ def build_hf_tokenizer(open_clip_tokenizer, output_dir: Path) -> CLIPTokenizer:
     tokenizer = CLIPTokenizer(
         vocab_file=str(vocab_path),
         merges_file=str(merges_path),
-        pad_token="!",
+        pad_token=AddedToken("!", special=False, normalized=False),
     )
     tokenizer.save_pretrained(output_dir)
     prompts = [
@@ -93,8 +95,18 @@ def build_hf_tokenizer(open_clip_tokenizer, output_dir: Path) -> CLIPTokenizer:
     )["input_ids"]
     if not np.array_equal(reference, actual):
         mismatch = np.argwhere(reference != actual)[0].tolist()
+        row = mismatch[0]
+        reference_ids = reference[row].tolist()
+        actual_ids = actual[row].tolist()
+        decoder = _tokenizer.decoder
+        reference_tokens = [decoder.get(token_id, f"<id:{token_id}>") for token_id in reference_ids]
+        actual_tokens = tokenizer.convert_ids_to_tokens(actual_ids)
         raise RuntimeError(
-            f"Hugging Face tokenizer does not match TinyCLIP BPE output at index {mismatch}"
+            "Hugging Face tokenizer does not match TinyCLIP BPE output. "
+            f"Prompt={prompts[row]!r}; mismatch={mismatch}; "
+            f"reference_ids={reference_ids}; actual_ids={actual_ids}; "
+            f"reference_tokens={reference_tokens}; actual_tokens={actual_tokens}; "
+            f"pad_token_id={tokenizer.pad_token_id}"
         )
     if tokenizer.pad_token_id != 0 or tokenizer.bos_token_id != 49406 or tokenizer.eos_token_id != 49407:
         raise RuntimeError("TinyCLIP CLIP tokenizer special-token IDs do not match the model.")
@@ -142,6 +154,10 @@ def main() -> None:
     if not checkpoint.exists():
         urllib.request.urlretrieve(CHECKPOINT_URL, checkpoint)
     checkpoint_hash = sha256(checkpoint)
+    if checkpoint_hash != EXPECTED_CHECKPOINT_SHA256:
+        raise RuntimeError(
+            f"Checkpoint SHA-256 mismatch: expected {EXPECTED_CHECKPOINT_SHA256}, got {checkpoint_hash}"
+        )
 
     model, _, preprocess = open_clip.create_model_and_transforms(
         MODEL_ARCH,
