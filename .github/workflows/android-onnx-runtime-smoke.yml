@@ -97,9 +97,11 @@ jobs:
           script: |
             wait_for_service() {
               service="$1"
-              start=$SECONDS
+              start=$(date +%s)
               until adb shell service check "$service" | grep -q found; do
-                if (( SECONDS - start >= 300 )); then
+                now=$(date +%s)
+                elapsed=$((now - start))
+                if [ "$elapsed" -ge 300 ]; then
                   echo "Timed out waiting for Android service: $service"
                   return 1
                 fi
