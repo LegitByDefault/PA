@@ -58,6 +58,8 @@ import androidx.core.content.ContextCompat
 import androidx.work.ExistingPeriodicWorkPolicy
 import androidx.work.PeriodicWorkRequestBuilder
 import androidx.work.WorkManager
+import androidx.work.WorkInfo
+import com.legitbydefault.mymedia.semantic.MediaEmbeddingWorker
 import androidx.media3.common.MediaItem as PlayerMediaItem
 import androidx.media3.common.Player
 import androidx.media3.exoplayer.ExoPlayer
@@ -149,12 +151,14 @@ private fun MyMediaApp() {
                 runCatching {
                     val scan = MediaStoreRepository(context).scanMedia()
                     val database = MediaIndexDatabase(context)
-                    try {
+                    val stats = try {
                         database.sync(scan.items, removeMissing = scan.complete && hasFullMediaAccess(context), scanStartedAt = scan.scanStartedAt)
-                        scan.items to database.stats()
+                        database.stats()
                     } finally {
                         database.close()
                     }
+                    MediaEmbeddingWorker.enqueue(context)
+                    scan.items to stats
                 }.getOrElse { emptyList<MediaItem>() to MediaIndexStats(0, 0, 0L) }
             }
             // Ignore an older scan if a newer refresh was requested while it was running.
@@ -375,6 +379,7 @@ private fun MyMediaApp() {
                 },
                 onChooseDestination = { destinationFolderPicker.launch(destinationTreeUri?.let(Uri::parse)) },
                 localIndexStats = localIndexStats,
+                onIndexNow = { MediaEmbeddingWorker.enqueue(context) },
                 onClearDestination = {
                     destinationTreeUri?.let { raw ->
                         runCatching {
@@ -872,8 +877,18 @@ private fun SettingsPage(
     onChooseDestination: () -> Unit,
     onClearDestination: () -> Unit,
     localIndexStats: MediaIndexStats,
+    onIndexNow: () -> Unit,
     onBack: () -> Unit
 ) {
+    val context = LocalContext.current
+    val workInfos by WorkManager.getInstance(context)
+        .getWorkInfosForUniqueWorkFlow(MediaEmbeddingWorker.UNIQUE_WORK_NAME)
+        .collectAsState(initial = emptyList())
+    val isIndexing = workInfos.any {
+        it.state == WorkInfo.State.ENQUEUED ||
+            it.state == WorkInfo.State.RUNNING ||
+            it.state == WorkInfo.State.BLOCKED
+    }
     Column(
         Modifier.fillMaxSize().background(Ink).padding(horizontal = 20.dp)
     ) {
@@ -909,7 +924,10 @@ private fun SettingsPage(
             Text("${localIndexStats.awaitingEmbeddingCount} awaiting visual embeddings", color = Color.LightGray, style = MaterialTheme.typography.bodySmall)
             Text("${localIndexStats.failedEmbeddingCount} items skipped by the embedding engine", color = Color.LightGray, style = MaterialTheme.typography.bodySmall)
             Text(if (localIndexStats.lastScanAt > 0L) "Last scan: " + SimpleDateFormat("MMM d, yyyy h:mm a", Locale.getDefault()).format(Date(localIndexStats.lastScanAt)) else "No completed local scan yet.", color = Color.LightGray, style = MaterialTheme.typography.bodySmall)
-            Text("This local catalog stores file metadata and reserves space for future on-device visual-search embeddings. Visual search is not active yet.", color = Color.LightGray, style = MaterialTheme.typography.bodySmall)
+            Text(if (isIndexing) "Visual indexing is queued or running." else "Visual indexing is idle.", color = if (isIndexing) Accent else Color.LightGray, style = MaterialTheme.typography.bodySmall)
+            if (isIndexing) LinearProgressIndicator(modifier = Modifier.fillMaxWidth(), color = Accent)
+            Text("Metadata and normalized visual embeddings are stored locally. The bundled image and text models run on this device; media and search queries are not uploaded. Natural-language search controls are still being completed.", color = Color.LightGray, style = MaterialTheme.typography.bodySmall)
+            TextButton(onClick = onIndexNow) { Text("Index now", color = Accent) }
         }
         Spacer(Modifier.height(20.dp))
         Text("FILE OPERATIONS", color = Accent, style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold)
@@ -950,7 +968,7 @@ private fun HelpPage(onBack: () -> Unit) {
         Text("Pictures shows the media list. Albums groups items using Android's folder/album metadata. Folders lets you move through folders that contain indexed media. This is not an unrestricted file manager and empty folders are not currently listed.", color = Paper)
         Spacer(Modifier.height(16.dp))
         Text("SEARCH AND FILTERS", color = Accent, style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold)
-        Text("Search currently matches file names only. Use All, Photos, Videos, GIFs, or Favorites to narrow the gallery. A local metadata catalog is maintained on this device and refreshed when the gallery scans; a background scan runs about every 12 hours. The catalog stores file metadata, not visual embeddings. Natural-language visual search is not available yet. When Android grants access to selected media only, the catalog does not delete unseen records.", color = Paper)
+        Text("Search currently matches file names only. Use All, Photos, Videos, GIFs, or Favorites to narrow the gallery. A local catalog stores file metadata and on-device visual embeddings. The gallery refresh and a background scan about every 12 hours queue embedding work in small batches when battery is not low. Photos are indexed directly; videos use representative frames, and GIFs use available sampled frames or a first-frame fallback. Natural-language visual search controls are not active yet. When Android grants access to selected media only, the catalog does not delete unseen records.", color = Paper)
         Spacer(Modifier.height(16.dp))
         Text("VIEW, SHARE, AND FAVORITES", color = Accent, style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold)
         Text("Tap an item to open it. Tap the star at the top-right of any thumbnail to add or remove it from Favorites; a filled gold star means it is saved. The same star control is available in the full-screen viewer. Favorites are stored on this device and can be shown with the Favorites filter. Photos display in the viewer; videos and GIFs play in the app. Use Share to send the original file through Android's Sharesheet. Available destinations depend on apps installed on your device.", color = Paper)

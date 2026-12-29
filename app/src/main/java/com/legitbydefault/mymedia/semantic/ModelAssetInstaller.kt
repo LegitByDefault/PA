@@ -22,6 +22,7 @@ data class InstalledModelFiles(
 /** Extracts the bundled ONNX files into app-private storage and verifies pinned SHA-256 hashes. */
 object ModelAssetInstaller {
     private val lock = Any()
+    @Volatile private var cachedFiles: InstalledModelFiles? = null
     private const val ASSET_ROOT = "model"
     private const val INSTALL_DIRECTORY = "tinyclip-39m-int4-v1"
 
@@ -48,13 +49,28 @@ object ModelAssetInstaller {
         val textHash = expectedHashes.getValue("tinyclip_text.onnx")
         val expectedMarker = revision + "\n" + imageHash + "\n" + textHash + "\n"
 
+        cachedFiles?.let { cached ->
+            if (
+                cached.modelId == modelId &&
+                cached.revision == revision &&
+                cached.imageSha256 == imageHash &&
+                cached.textSha256 == textHash &&
+                cached.imageModel.isFile &&
+                cached.imageModel.length() == expectedImageBytes &&
+                cached.textModel.isFile &&
+                cached.textModel.length() == expectedTextBytes
+            ) return cached
+        }
+
         if (
             marker.isFile &&
             marker.readText() == expectedMarker &&
             ModelAssetIntegrity.matches(imageFile, expectedImageBytes, imageHash) &&
             ModelAssetIntegrity.matches(textFile, expectedTextBytes, textHash)
         ) {
-            return InstalledModelFiles(imageFile, textFile, modelId, revision, imageHash, textHash)
+            return InstalledModelFiles(imageFile, textFile, modelId, revision, imageHash, textHash).also {
+                cachedFiles = it
+            }
         }
 
         val temporaryDir = File(parent, INSTALL_DIRECTORY + ".tmp")
@@ -83,7 +99,9 @@ object ModelAssetInstaller {
             throw error
         }
 
-        InstalledModelFiles(imageFile, textFile, modelId, revision, imageHash, textHash)
+        InstalledModelFiles(imageFile, textFile, modelId, revision, imageHash, textHash).also {
+            cachedFiles = it
+        }
     }
 
     private fun readExpectedHashes(context: Context): Map<String, String> {

@@ -7,6 +7,7 @@ import android.os.Build
 import androidx.core.content.ContextCompat
 import androidx.work.CoroutineWorker
 import androidx.work.WorkerParameters
+import com.legitbydefault.mymedia.semantic.MediaEmbeddingWorker
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
@@ -37,6 +38,7 @@ class MediaIndexWorker(
                     database.close()
                 }
             }
+            MediaEmbeddingWorker.enqueue(applicationContext)
             Result.success()
         } catch (_: SecurityException) {
             Result.success()
