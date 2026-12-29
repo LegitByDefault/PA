@@ -19,6 +19,7 @@ import onnx
 import onnxruntime as ort
 from onnxruntime.quantization import QuantType, quantize_dynamic
 from transformers import AutoTokenizer
+from clip_tokenization import tokenize_fixed_length
 
 
 PROMPTS = [
@@ -93,18 +94,16 @@ def main() -> None:
     args.output.parent.mkdir(parents=True, exist_ok=True)
 
     tokenizer = AutoTokenizer.from_pretrained(str(args.tokenizer), local_files_only=True)
-    tokens = tokenizer(
-        PROMPTS, padding="max_length", truncation=True, max_length=77, return_tensors="np"
-    )
+    input_ids, attention_mask = tokenize_fixed_length(tokenizer, PROMPTS, 77)
     options = ort.SessionOptions()
     options.intra_op_num_threads = 1
     options.inter_op_num_threads = 1
     providers = ["CPUExecutionProvider"]
     fp32_session = ort.InferenceSession(str(args.fp32), sess_options=options, providers=providers)
     available_inputs = {item.name for item in fp32_session.get_inputs()}
-    inputs = {"input_ids": tokens["input_ids"].astype(np.int64, copy=False)}
+    inputs = {"input_ids": input_ids}
     if "attention_mask" in available_inputs:
-        inputs["attention_mask"] = tokens["attention_mask"].astype(np.int64, copy=False)
+        inputs["attention_mask"] = attention_mask
     fp32_vectors = fp32_session.run(["text_embedding"], inputs)[0]
     if not np.isfinite(fp32_vectors).all():
         raise RuntimeError("FP32 baseline produced non-finite embeddings")

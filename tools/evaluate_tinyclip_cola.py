@@ -14,6 +14,7 @@ from datasets import load_dataset
 from huggingface_hub import hf_hub_download
 from PIL import Image
 from transformers import AutoTokenizer, CLIPImageProcessor
+from clip_tokenization import tokenize_fixed_length
 
 
 def fetch_image(relative_path: str) -> tuple[str, Path]:
@@ -95,16 +96,10 @@ def main() -> None:
     def encode_caption_set(prompts: list[str]) -> np.ndarray:
         vectors: list[np.ndarray] = []
         for start in range(0, len(prompts), 32):
-            tokens = tokenizer(
-                prompts[start : start + 32],
-                padding="max_length",
-                truncation=True,
-                max_length=77,
-                return_tensors="np",
-            )
-            feed = {"input_ids": tokens["input_ids"].astype(np.int64, copy=False)}
+            input_ids, attention_mask = tokenize_fixed_length(tokenizer, prompts[start : start + 32], 77)
+            feed = {"input_ids": input_ids}
             if any(item.name == "attention_mask" for item in text_session.get_inputs()):
-                feed["attention_mask"] = tokens["attention_mask"].astype(np.int64, copy=False)
+                feed["attention_mask"] = attention_mask
             vectors.append(text_session.run(["text_embedding"], feed)[0])
         return normalize(np.concatenate(vectors, axis=0))
 

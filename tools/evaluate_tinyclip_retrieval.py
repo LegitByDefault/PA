@@ -16,6 +16,7 @@ import requests
 from datasets import load_dataset
 from PIL import Image
 from transformers import AutoTokenizer, CLIPImageProcessor
+from clip_tokenization import tokenize_fixed_length
 
 
 LICENSE_IDS_FOR_BENCHMARK = {4, 5, 6, 7, 8}
@@ -69,16 +70,10 @@ def make_keyword_query(caption: str) -> str:
 def encode_texts(session: ort.InferenceSession, tokenizer: Any, texts: list[str]) -> np.ndarray:
     vectors: list[np.ndarray] = []
     for start in range(0, len(texts), 32):
-        tokens = tokenizer(
-            texts[start : start + 32],
-            padding="max_length",
-            truncation=True,
-            max_length=77,
-            return_tensors="np",
-        )
-        feed = {"input_ids": tokens["input_ids"].astype(np.int64, copy=False)}
+        input_ids, attention_mask = tokenize_fixed_length(tokenizer, texts[start : start + 32], 77)
+        feed = {"input_ids": input_ids}
         if any(item.name == "attention_mask" for item in session.get_inputs()):
-            feed["attention_mask"] = tokens["attention_mask"].astype(np.int64, copy=False)
+            feed["attention_mask"] = attention_mask
         output = session.run(["text_embedding"], feed)[0]
         vectors.append(output)
     return normalize(np.concatenate(vectors, axis=0))

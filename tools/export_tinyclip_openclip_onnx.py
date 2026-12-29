@@ -16,7 +16,7 @@ import torch
 import torch.nn as nn
 from PIL import Image
 from transformers import CLIPImageProcessor, CLIPTokenizer
-from tokenizers import AddedToken
+from clip_tokenization import tokenize_fixed_length
 
 
 MODEL_ARCH = "TinyCLIP-auto-ViT-22M-32-Text-10M"
@@ -74,7 +74,6 @@ def build_hf_tokenizer(open_clip_tokenizer, output_dir: Path) -> CLIPTokenizer:
     tokenizer = CLIPTokenizer(
         vocab_file=str(vocab_path),
         merges_file=str(merges_path),
-        pad_token=AddedToken("!", special=False, normalized=False),
     )
     tokenizer.save_pretrained(output_dir)
     prompts = [
@@ -86,13 +85,7 @@ def build_hf_tokenizer(open_clip_tokenizer, output_dir: Path) -> CLIPTokenizer:
         "the cat's face, close-up!",
     ]
     reference = open_clip_tokenizer(prompts, context_length=CONTEXT_LENGTH).cpu().numpy()
-    actual = tokenizer(
-        prompts,
-        padding="max_length",
-        truncation=True,
-        max_length=CONTEXT_LENGTH,
-        return_tensors="np",
-    )["input_ids"]
+    actual, _ = tokenize_fixed_length(tokenizer, prompts, CONTEXT_LENGTH)
     if not np.array_equal(reference, actual):
         mismatch = np.argwhere(reference != actual)[0].tolist()
         row = mismatch[0]
@@ -108,7 +101,7 @@ def build_hf_tokenizer(open_clip_tokenizer, output_dir: Path) -> CLIPTokenizer:
             f"reference_tokens={reference_tokens}; actual_tokens={actual_tokens}; "
             f"pad_token_id={tokenizer.pad_token_id}"
         )
-    if tokenizer.pad_token_id != 0 or tokenizer.bos_token_id != 49406 or tokenizer.eos_token_id != 49407:
+    if tokenizer.bos_token_id != 49406 or tokenizer.eos_token_id != 49407:
         raise RuntimeError("TinyCLIP CLIP tokenizer special-token IDs do not match the model.")
     return tokenizer
 
@@ -251,7 +244,8 @@ def main() -> None:
         "text_tower_bytes": text_path.stat().st_size,
         "image_tower_sha256": sha256(image_path),
         "text_tower_sha256": sha256(text_path),
-        "tokenizer_pad_id": tokenizer.pad_token_id,
+        "tokenizer_pad_id": 0,
+        "tokenizer_padding": "manual zero padding to match OpenCLIP SimpleTokenizer",
     }
     (args.output / "export_manifest.json").write_text(
         json.dumps(manifest, indent=2) + "\n", encoding="utf-8"
