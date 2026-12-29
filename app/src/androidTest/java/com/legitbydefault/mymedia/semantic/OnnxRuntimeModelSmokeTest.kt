@@ -6,7 +6,6 @@ import ai.onnxruntime.OrtSession
 import android.content.Context
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
-import java.io.File
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
 import java.nio.LongBuffer
@@ -25,8 +24,9 @@ class OnnxRuntimeModelSmokeTest {
             setIntraOpNumThreads(2)
             setInterOpNumThreads(1)
         }
-        val imageSession = createSession(context, "model/tinyclip_image.onnx", environment, options)
-        val textSession = createSession(context, "model/tinyclip_text.onnx", environment, options)
+        val installedModels = ModelAssetInstaller.ensureInstalled(context)
+        val imageSession = environment.createSession(installedModels.imageModel.absolutePath, options)
+        val textSession = environment.createSession(installedModels.textModel.absolutePath, options)
 
         try {
             val imageBuffer = ByteBuffer.allocateDirect(3 * 224 * 224 * java.lang.Float.BYTES)
@@ -70,16 +70,4 @@ class OnnxRuntimeModelSmokeTest {
         return buffer
     }
 
-    private fun createSession(
-        context: Context,
-        assetPath: String,
-        environment: OrtEnvironment,
-        options: OrtSession.SessionOptions
-    ): OrtSession {
-        val file = File(context.cacheDir, assetPath.substringAfterLast('/'))
-        context.assets.open(assetPath).use { input ->
-            file.outputStream().use { output -> input.copyTo(output, 1024 * 1024) }
-        }
-        return environment.createSession(file.absolutePath, options)
-    }
 }

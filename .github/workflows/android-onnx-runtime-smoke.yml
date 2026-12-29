@@ -17,7 +17,7 @@ permissions:
 
 concurrency:
   group: my-media-onnx-runtime-smoke
-  cancel-in-progress: false
+  cancel-in-progress: true
 
 jobs:
   android-runtime:
@@ -79,11 +79,19 @@ jobs:
           gradle-version: "8.9"
 
       - name: Run tokenizer parity and ONNX Runtime CPU tests in Android emulator
+        timeout-minutes: 30
         uses: reactivecircus/android-emulator-runner@v2
         with:
-          api-level: 35
+          api-level: 34
           arch: x86_64
           profile: pixel_2
-          target: google_apis
+          target: default
+          cores: 4
+          ram-size: 4096M
+          emulator-boot-timeout: 900
+          emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim -camera-back none
           disable-animations: true
-          script: gradle --no-daemon --console=plain --stacktrace connectedDebugAndroidTest
+          script: |
+            timeout 300 bash -c 'until adb shell service check package | grep -q found; do sleep 2; done'
+            timeout 300 bash -c 'until adb shell service check activity | grep -q found; do sleep 2; done'
+            timeout 1200 gradle --no-daemon --console=plain --stacktrace connectedDebugAndroidTest
