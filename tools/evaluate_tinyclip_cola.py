@@ -91,57 +91,72 @@ def main() -> None:
     captions: list[str] = []
     for row in rows:
         captions.extend([str(row["caption1"]), str(row["caption2"])])
-    text_vectors: list[np.ndarray] = []
-    for start in range(0, len(captions), 32):
-        tokens = tokenizer(
-            captions[start : start + 32],
-            padding="max_length",
-            truncation=True,
-            max_length=77,
-            return_tensors="np",
-        )
-        text_vectors.append(
-            text_session.run(
-                ["text_embedding"],
-                {
-                    "input_ids": tokens["input_ids"].astype(np.int64, copy=False),
-                    "attention_mask": tokens["attention_mask"].astype(np.int64, copy=False),
-                },
-            )[0]
-        )
-    texts = normalize(np.concatenate(text_vectors, axis=0))
 
-    pair_correct: list[bool] = []
-    image_correct: list[bool] = []
-    margins: list[float] = []
-    for pair_index, row in enumerate(rows):
-        first_image = image_index[str(row["image1"])]
-        second_image = image_index[str(row["image2"])]
-        first_caption = pair_index * 2
-        second_caption = first_caption + 1
-        first_first = float(images[first_image] @ texts[first_caption])
-        first_second = float(images[first_image] @ texts[second_caption])
-        second_first = float(images[second_image] @ texts[first_caption])
-        second_second = float(images[second_image] @ texts[second_caption])
-        first_ok = first_first > first_second
-        second_ok = second_second > second_first
-        image_correct.extend([first_ok, second_ok])
-        pair_correct.append(first_ok and second_ok)
-        margins.extend([first_first - first_second, second_second - second_first])
+    def encode_caption_set(prompts: list[str]) -> np.ndarray:
+        vectors: list[np.ndarray] = []
+        for start in range(0, len(prompts), 32):
+            tokens = tokenizer(
+                prompts[start : start + 32],
+                padding="max_length",
+                truncation=True,
+                max_length=77,
+                return_tensors="np",
+            )
+            vectors.append(
+                text_session.run(
+                    ["text_embedding"],
+                    {
+                        "input_ids": tokens["input_ids"].astype(np.int64, copy=False),
+                        "attention_mask": tokens["attention_mask"].astype(np.int64, copy=False),
+                    },
+                )[0]
+            )
+        return normalize(np.concatenate(vectors, axis=0))
 
+    def score_template(text_vectors: np.ndarray) -> dict[str, float]:
+        pair_correct: list[bool] = []
+        image_correct: list[bool] = []
+        margins: list[float] = []
+        for pair_index, row in enumerate(rows):
+            first_image = image_index[str(row["image1"])]
+            second_image = image_index[str(row["image2"])]
+            first_caption = pair_index * 2
+            second_caption = first_caption + 1
+            first_first = float(images[first_image] @ text_vectors[first_caption])
+            first_second = float(images[first_image] @ text_vectors[second_caption])
+            second_first = float(images[second_image] @ text_vectors[first_caption])
+            second_second = float(images[second_image] @ text_vectors[second_caption])
+            first_ok = first_first > first_second
+            second_ok = second_second > second_first
+            image_correct.extend([first_ok, second_ok])
+            pair_correct.append(first_ok and second_ok)
+            margins.extend([first_first - first_second, second_second - second_first])
+        return {
+            "pair_accuracy_both_matches_correct": float(np.mean(pair_correct)),
+            "per_image_matching_accuracy": float(np.mean(image_correct)),
+            "mean_correct_vs_swapped_similarity_margin": float(np.mean(margins)),
+            "median_correct_vs_swapped_similarity_margin": float(np.median(margins)),
+            "negative_margin_rate": float(np.mean(np.asarray(margins) <= 0)),
+        }
+
+    prompt_sets = {
+        "raw_caption": captions,
+        "a_photo_of": [f"a photo of {caption}" for caption in captions],
+        "a_photo_showing": [f"a photo showing {caption}" for caption in captions],
+        "an_image_of": [f"an image of {caption}" for caption in captions],
+    }
+    template_metrics = {
+        name: score_template(encode_caption_set(prompts))
+        for name, prompts in prompt_sets.items()
+    }
     result: dict[str, Any] = {
         "model": args.label,
         "dataset": "array/cola multiobjects validation",
         "dataset_license": "MIT annotations; Visual Genome images CC BY 4.0",
         "pairs": len(rows),
         "unique_images": len(image_paths),
-        "image_caption_decisions": len(image_correct),
-        "pair_accuracy_both_matches_correct": float(np.mean(pair_correct)),
-        "per_image_matching_accuracy": float(np.mean(image_correct)),
-        "mean_correct_vs_swapped_similarity_margin": float(np.mean(margins)),
-        "median_correct_vs_swapped_similarity_margin": float(np.median(margins)),
-        "negative_margin_rate": float(np.mean(np.asarray(margins) <= 0)),
-        "note": "Each pair contains two images and two captions with object/attribute or relation differences. A pair counts correct only when both image-caption assignments rank above the swapped caption.",
+        "prompt_template_metrics": template_metrics,
+        "note": "Each pair contains two images and two captions with object/attribute or relation differences. A pair counts correct only when both image-caption assignments rank above the swapped caption. Prompt templates are compared without changing image embeddings.",
     }
     args.output.parent.mkdir(parents=True, exist_ok=True)
     args.output.write_text(json.dumps(result, indent=2) + "\n", encoding="utf-8")
