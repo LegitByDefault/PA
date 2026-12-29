@@ -64,15 +64,15 @@ jobs:
           zip -qr mymedia-tinyclip-39m.zip model
           sha256sum mymedia-tinyclip-39m.zip
 
-      - name: Create or update private draft model release
-        uses: softprops/action-gh-release@v2
-        with:
-          tag_name: mymedia-model-tinyclip-39m-v1
-          name: My Media TinyCLIP 39M offline model bundle
-          draft: true
-          prerelease: false
-          make_latest: false
-          generate_release_notes: false
-          files: artifacts/model-bundle/mymedia-tinyclip-39m.zip
-          fail_on_unmatched_files: true
-          token: ${{ github.token }}
+      - name: Create a correctly tagged private draft model release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release delete untagged-707e25044dcee1961523 --yes || true
+          gh release create mymedia-model-tinyclip-39m-v1 \
+            artifacts/model-bundle/mymedia-tinyclip-39m.zip \
+            --draft \
+            --title "My Media TinyCLIP 39M offline model bundle" \
+            --notes "Pinned, validated offline visual-search model bundle for My Media. MIT-licensed TinyCLIP weights; ONNX Runtime Android 1.20.1. No runtime download is required by the app." \
+            --target my-media-offline-foundation
+          gh release view mymedia-model-tinyclip-39m-v1 --json tagName,isDraft,assets
