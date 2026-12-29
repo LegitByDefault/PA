@@ -197,7 +197,6 @@ private fun MyMediaApp() {
                 }
             }
         } catch (error: RecoverableSecurityException) {
-            pendingMoveDelete = pendingMoveDelete || false
             deleteApproval.launch(
                 IntentSenderRequest.Builder(error.userAction.actionIntent.intentSender).build()
             )
@@ -207,7 +206,10 @@ private fun MyMediaApp() {
                 Toast.makeText(context, "Copy created; original kept because deletion was denied.", Toast.LENGTH_LONG).show()
             } else Toast.makeText(context, "Android denied permission to delete this file.", Toast.LENGTH_LONG).show()
         } catch (error: Exception) {
-            Toast.makeText(context, "Delete failed: ${error.localizedMessage ?: "unknown error"}", Toast.LENGTH_LONG).show()
+            if (pendingMoveDelete) {
+                pendingMoveDelete = false
+                Toast.makeText(context, "Copy created; original kept because deletion failed.", Toast.LENGTH_LONG).show()
+            } else Toast.makeText(context, "Delete failed: ${error.localizedMessage ?: "unknown error"}", Toast.LENGTH_LONG).show()
         }
     }
 
