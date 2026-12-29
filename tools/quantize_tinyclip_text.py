@@ -173,7 +173,7 @@ def main() -> None:
             ),
         }
         report_path = args.output.with_suffix(".validation.json")
-        report_path.write_text(json.dumps(report, indent=2) + "\\n", encoding="utf-8")
+        report_path.write_text(json.dumps(report, indent=2) + "\n", encoding="utf-8")
         print(json.dumps(report, indent=2))
         if passing:
             selected = max(passing, key=lambda item: item["minimum_embedding_cosine"])
