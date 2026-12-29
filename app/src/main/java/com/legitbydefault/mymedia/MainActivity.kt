@@ -25,6 +25,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.grid.GridCells
@@ -89,6 +90,7 @@ private fun MyMediaApp() {
     var openedFolderPath by remember { mutableStateOf<String?>(null) }
     var showAbout by remember { mutableStateOf(false) }
     var showSettings by remember { mutableStateOf(false) }
+    var showHelp by remember { mutableStateOf(false) }
     var drawerOpen by remember { mutableStateOf(false) }
     val drawerState = rememberDrawerState(initialValue = DrawerValue.Closed)
     val scope = rememberCoroutineScope()
@@ -178,7 +180,6 @@ private fun MyMediaApp() {
         ActivityResultContracts.RequestMultiplePermissions()
     ) {
         granted = hasMediaPermission(context)
-        if (granted) refresh()
     }
 
     LaunchedEffect(granted) {
@@ -219,7 +220,9 @@ private fun MyMediaApp() {
                 }
             }
         ) {
-        if (showSettings) {
+        if (showHelp) {
+            HelpPage(onBack = { showHelp = false })
+        } else if (showSettings) {
             SettingsPage(
                 previewEnabled = previewEnabled,
                 onPreviewEnabledChange = { enabled ->
@@ -227,6 +230,7 @@ private fun MyMediaApp() {
                     context.getSharedPreferences("my_media_local", Context.MODE_PRIVATE)
                         .edit().putBoolean("press_preview_enabled", enabled).apply()
                 },
+                onOpenHelp = { showHelp = true },
                 onBack = { showSettings = false }
             )
         } else Column(
@@ -549,7 +553,7 @@ private fun MyMediaApp() {
                 AlertDialog(
                     onDismissRequest = { showDeleteConfirmation = false },
                     title = { Text("Delete this file?") },
-                    text = { Text("\\"${openedMedia?.name}\\" will be deleted from this device. Android may ask you to approve the deletion.") },
+                    text = { Text("\"" + openedMedia?.name + "\" will be deleted from this device. Android may ask you to approve the deletion.") },
                     confirmButton = {
                         TextButton(onClick = {
                             showDeleteConfirmation = false
@@ -593,6 +597,7 @@ private fun MyMediaApp() {
 private fun SettingsPage(
     previewEnabled: Boolean,
     onPreviewEnabledChange: (Boolean) -> Unit,
+    onOpenHelp: () -> Unit,
     onBack: () -> Unit
 ) {
     Column(
@@ -621,6 +626,43 @@ private fun SettingsPage(
             }
             Switch(checked = previewEnabled, onCheckedChange = onPreviewEnabledChange)
         }
+        Spacer(Modifier.height(18.dp))
+        TextButton(onClick = onOpenHelp) { Text("Help & how to use My Media", color = Accent) }
+    }
+}
+
+@Composable
+private fun HelpPage(onBack: () -> Unit) {
+    Column(
+        Modifier.fillMaxSize().background(Ink).verticalScroll(rememberScrollState()).padding(horizontal = 20.dp)
+    ) {
+        Spacer(Modifier.height(12.dp))
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            IconButton(onClick = onBack) { Icon(Icons.Default.ArrowBack, contentDescription = "Back", tint = Paper) }
+            Text("Help", color = Paper, style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
+        }
+        Spacer(Modifier.height(12.dp))
+        Text("YOUR LIBRARY", color = Accent, style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold)
+        Text("My Media reads photos, videos, and GIFs already stored on this device. It displays the original files; it does not import or duplicate them.", color = Paper)
+        Spacer(Modifier.height(16.dp))
+        Text("ACCESS AND PRIVACY", color = Accent, style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold)
+        Text("Allow photo and video access when Android asks. On newer Android versions you can grant access to selected media only; the gallery can show only items Android makes available. You can change these permissions later in Android Settings. The app is designed to work locally and does not need internet access.", color = Paper)
+        Spacer(Modifier.height(16.dp))
+        Text("PICTURES, ALBUMS, AND FOLDERS", color = Accent, style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold)
+        Text("Pictures shows the media list. Albums groups items using Android's folder/album metadata. Folders lets you move through folders that contain indexed media. This is not an unrestricted file manager and empty folders are not currently listed.", color = Paper)
+        Spacer(Modifier.height(16.dp))
+        Text("SEARCH AND FILTERS", color = Accent, style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold)
+        Text("Search currently matches file names. Use All, Photos, Videos, GIFs, or Favorites to narrow the gallery. Natural-language visual search is not available yet.", color = Paper)
+        Spacer(Modifier.height(16.dp))
+        Text("VIEW, SHARE, AND FAVORITES", color = Accent, style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold)
+        Text("Tap an item to open it. Photos display in the viewer; videos and GIFs play in the app. Use Share to send the original file through Android's Sharesheet. Available destinations depend on apps installed on your device. Save marks an item as a favorite on this device.", color = Paper)
+        Spacer(Modifier.height(16.dp))
+        Text("PRESS-AND-PREVIEW", color = Accent, style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold)
+        Text("When enabled in Settings, touch and hold a video or GIF in the grid to preview it. Video preview repeats. Starting another preview stops the previous one. Turn the setting off to disable this gesture.", color = Paper)
+        Spacer(Modifier.height(16.dp))
+        Text("FILE MANAGEMENT", color = Accent, style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold)
+        Text("Delete is available from the item viewer and always requires an in-app confirmation. Android may then show its own approval screen, especially for files created by another app. Copy, move, rename, and folder-scope controls are still being developed.", color = Paper)
+        Spacer(Modifier.height(24.dp))
     }
 }
 
@@ -762,6 +804,13 @@ private fun MediaThumbnail(
     onClick: () -> Unit,
     onLongPress: () -> Unit
 ) {
+    val gifPreviewDrawable = remember { mutableStateOf<AnimatedImageDrawable?>(null) }
+    DisposableEffect(item.uri, isPreviewing) {
+        onDispose {
+            gifPreviewDrawable.value?.stop()
+            gifPreviewDrawable.value = null
+        }
+    }
     Box(
         Modifier.aspectRatio(1f)
             .background(Panel, RoundedCornerShape(4.dp))
@@ -786,9 +835,10 @@ private fun MediaThumbnail(
                         scaleType = ImageView.ScaleType.CENTER_CROP
                         runCatching {
                             val source = ImageDecoder.createSource(context.contentResolver, item.uri)
-                            val drawable = ImageDecoder.decodeDrawable(source)
+                            val drawable = ImageDecoder.decodeDrawable(source) as? AnimatedImageDrawable
+                            gifPreviewDrawable.value = drawable
                             setImageDrawable(drawable)
-                            (drawable as? AnimatedImageDrawable)?.start()
+                            drawable?.start()
                         }.onFailure { setImageURI(item.uri) }
                     }
                 },

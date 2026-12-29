@@ -7,7 +7,7 @@
 - The app currently scans all media exposed by the granted MediaStore permissions. It does not yet offer a folder-selection screen.
 - Albums are grouped by MediaStore bucket/folder display name; this is not a general-purpose file explorer.
 - The viewer's Share action uses Android `ACTION_SEND`, passes the original content URI with a read grant, and opens the system chooser. Compatible installed targets may include Bluetooth/nearby sharing, email, messaging, and file-transfer apps.
-- The app currently has no move, copy, rename, or delete workflow.
+- The item viewer now offers single-item Delete with an in-app confirmation and Android's system approval flow. API 30+ uses `MediaStore.createDeleteRequest`; API 29 handles `RecoverableSecurityException` and its user action. Copy, move, and rename are not implemented yet.
 
 ## Product direction
 
@@ -51,6 +51,16 @@ Add these capabilities:
 
 1. Keep existing direct MediaStore gallery behavior and add a folder-selection entry point.
 2. Add folder browsing using SAF.
-3. Add safe copy/move operations with API-level-specific authorization and tests.
+3. Extend file management with destination-folder selection, safe copy, verified move, collision handling, and rename. Delete is implemented as a single-item, user-approved action; add regression tests for API 29 and API 30+ flows.
 4. Improve Share UI and document system share targets.
 5. Test on Android 10, 11+, and current Android, including files created by other apps, removable storage where supported, partial media permission, collisions, and failed copy/delete paths.
+
+
+## Implemented deletion flow (current branch)
+
+- Delete is offered from the full-screen item viewer, not from a grid gesture.
+- My Media asks for confirmation before requesting deletion.
+- Android 11+ uses `MediaStore.createDeleteRequest` so the system mediates deletion approval.
+- Android 10 attempts the scoped-storage delete and catches `RecoverableSecurityException` to launch the supplied user-action intent.
+- A successful system approval closes the viewer and refreshes the MediaStore listing. A denied/cancelled approval leaves the media in place.
+- This is a code-level implementation only; device testing across API 29, API 30+, and media owned by other apps remains required.

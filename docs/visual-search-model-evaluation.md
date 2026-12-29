@@ -88,3 +88,13 @@ That proof-of-concept is useful architectural evidence, not proof that its small
 - [Android semantic-search proof of concept and implementation notes](https://github.com/agup0009Synchronoss/edge_semantic_search)
 - [ONNX Runtime mobile deployment guidance](https://onnxruntime.ai/docs/tutorials/mobile/)
 - [ONNX Runtime Android and NNAPI documentation](https://onnxruntime.ai/docs/execution-providers/NNAPI-ExecutionProvider.html)
+
+
+## Latest cumulative text-tower quantization experiment (2026-12-29)
+
+- The reproducible workflow screens cumulative prefixes of individually passing MLP MatMul/Gemm quantization candidates, beginning with the highest-similarity layers.
+- The selected cumulative candidate quantized 11 MLP nodes, passed ONNX checker validation and ONNX Runtime CPU execution, and achieved minimum embedding cosine **0.9995183** across the 8-prompt screen (mean **0.9996656**).
+- The text graph decreased from **178,169,228 bytes** to **143,701,613 bytes**, a **19.345%** reduction. The highest-similarity single-node candidate retained 0.9999952 minimum cosine but reduced size only 1.733%.
+- The workflow selected the larger 19.345% reduction candidate because it passed the 0.98 screening threshold with substantial margin. This is still an experimental desktop CPU result, not a retrieval-quality evaluation or Android compatibility result.
+- With the FP32 image graph still 154,550,206 bytes, the two graph files total approximately **298 MB** before tokenizer/runtime/app overhead. That is still too large to approve for bundled Android use. Vision-tower compression and smaller-model evaluation remain open.
+- Successful validation run: [TinyCLIP export validation #12](https://github.com/LegitByDefault/PA/actions/runs/52443165305). Artifact is retained for 14 days from upload.
