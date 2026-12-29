@@ -114,7 +114,7 @@ object ModelAssetInstaller {
             destination.delete()
             throw IOException("Bundled model size check failed for " + destination.name)
         }
-        val actualHash = digest.digest().joinToString("") { "%02x".format(it) }
+        val actualHash = digest.digest().joinToString("") { "%02x".format(it.toInt() and 0xff) }
         if (!actualHash.equals(expectedSha256, ignoreCase = true)) {
             destination.delete()
             throw IOException("Bundled model SHA-256 check failed for " + destination.name)
