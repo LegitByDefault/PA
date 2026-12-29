@@ -1,0 +1,115 @@
+name: TinyCLIP 39M INT4 compression evaluation
+
+on:
+  push:
+    branches: [ my-media-offline-foundation ]
+    paths:
+      - ".github/workflows/tinyclip-39m-4bit-validation.yml"
+      - "tools/quantize_tinyclip_4bit.py"
+      - "tools/requirements-export.txt"
+      - "tools/requirements-retrieval.txt"
+      - "tools/evaluate_tinyclip_retrieval.py"
+      - "tools/evaluate_tinyclip_cola.py"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  actions: read
+
+concurrency:
+  group: my-media-tinyclip-39m-int4
+  cancel-in-progress: false
+
+jobs:
+  quantize-and-evaluate:
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: Install pinned export and evaluation dependencies
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install -r tools/requirements-export.txt
+          python -m pip install -r tools/requirements-retrieval.txt
+
+      - name: Download validated TinyCLIP 39M FP32 export
+        uses: actions/download-artifact@v4
+        with:
+          name: tinyclip-39m-onnx-cpu-validated
+          repository: ${{ github.repository }}
+          run-id: 52432213308
+          github-token: ${{ github.token }}
+          path: artifacts/tinyclip-39m
+
+      - name: Experimentally quantize image tower to INT4
+        run: |
+          python tools/quantize_tinyclip_4bit.py \
+            --fp32 artifacts/tinyclip-39m/tinyclip_image.onnx \
+            --output artifacts/tinyclip-39m/tinyclip_image_q4_selected.onnx \
+            --tower image \
+            --processor artifacts/tinyclip-39m/processor \
+            --tokenizer artifacts/tinyclip-39m/tokenizer
+
+      - name: Experimentally quantize text tower to INT4
+        run: |
+          python tools/quantize_tinyclip_4bit.py \
+            --fp32 artifacts/tinyclip-39m/tinyclip_text.onnx \
+            --output artifacts/tinyclip-39m/tinyclip_text_q4_selected.onnx \
+            --tower text \
+            --processor artifacts/tinyclip-39m/processor \
+            --tokenizer artifacts/tinyclip-39m/tokenizer
+
+      - name: Evaluate INT4 candidate on 500-image COCO retrieval
+        run: |
+          mkdir -p artifacts/retrieval
+          python tools/evaluate_tinyclip_retrieval.py \
+            --image-model artifacts/tinyclip-39m/tinyclip_image_q4_selected.onnx \
+            --text-model artifacts/tinyclip-39m/tinyclip_text_q4_selected.onnx \
+            --processor artifacts/tinyclip-39m/processor \
+            --tokenizer artifacts/tinyclip-39m/tokenizer \
+            --output artifacts/retrieval/tinyclip-39m-int4-coco.json \
+            --label tinyclip-39m-int4 \
+            --images 500 \
+            --cache-dir artifacts/coco-image-cache
+
+      - name: Evaluate INT4 candidate on COLA compositional matching
+        run: |
+          python tools/evaluate_tinyclip_cola.py \
+            --image-model artifacts/tinyclip-39m/tinyclip_image_q4_selected.onnx \
+            --text-model artifacts/tinyclip-39m/tinyclip_text_q4_selected.onnx \
+            --processor artifacts/tinyclip-39m/processor \
+            --tokenizer artifacts/tinyclip-39m/tokenizer \
+            --output artifacts/retrieval/tinyclip-39m-int4-cola.json \
+            --label tinyclip-39m-int4
+
+      - name: Record model sizes and SHA-256 hashes
+        if: always()
+        run: |
+          find artifacts/tinyclip-39m -maxdepth 2 -type f -printf '%s %p\\n' | sort -n
+          mkdir -p artifacts/retrieval
+          find artifacts/tinyclip-39m artifacts/retrieval -type f -print0 | sort -z | xargs -0 -r sha256sum > artifacts/retrieval/INT4-SHA256SUMS.txt
+          cat artifacts/retrieval/INT4-SHA256SUMS.txt
+          for report in artifacts/tinyclip-39m/*validation.json artifacts/retrieval/*.json; do test -f "$report" && cat "$report"; done
+
+      - name: Upload TinyCLIP 39M INT4 evaluation
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: tinyclip-39m-int4-retrieval-evaluation
+          path: |
+            artifacts/tinyclip-39m/tinyclip_image_q4_selected.onnx
+            artifacts/tinyclip-39m/tinyclip_image_q4_selected.validation.json
+            artifacts/tinyclip-39m/tinyclip_text_q4_selected.onnx
+            artifacts/tinyclip-39m/tinyclip_text_q4_selected.validation.json
+            artifacts/tinyclip-39m/EXPORT_INFO.txt
+            artifacts/tinyclip-39m/tokenizer/
+            artifacts/tinyclip-39m/processor/
+            artifacts/tinyclip-39m/SHA256SUMS.txt
+            artifacts/retrieval/
+          if-no-files-found: error
+          retention-days: 14
