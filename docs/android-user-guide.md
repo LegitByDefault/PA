@@ -103,3 +103,7 @@ Sharing uses Android's system Sharesheet. The target app and any transfer it per
 - **Copy reports a name collision:** rename the destination file or the source item, then retry.
 - **A rename/delete prompt was declined:** no change was made. Repeat the operation and approve Android's request if you want it completed.
 - **Visual results are approximate:** try a shorter description with the most distinctive objects, colors, and setting. The model is a local ranking aid, not a guarantee of object or relationship detection.
+
+## Favorite indicators
+
+A star appears at the top-right of each media thumbnail. A filled gold star means the item is saved as a favorite; tap it to toggle the state. The Favorites filter shows only saved items. The viewer also has a Save/Saved control. Favorite state is stored locally and does not alter the original file.
