@@ -18,7 +18,7 @@ permissions:
 
 concurrency:
   group: my-media-onnx-runtime-smoke
-  cancel-in-progress: true
+  cancel-in-progress: false
 
 jobs:
   android-runtime:
@@ -78,6 +78,9 @@ jobs:
       - uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: "8.9"
+
+      - name: Prebuild instrumentation APKs before emulator startup
+        run: gradle --no-daemon --console=plain assembleDebug assembleDebugAndroidTest
 
       - name: Run tokenizer parity and ONNX Runtime CPU tests in Android emulator
         timeout-minutes: 30
