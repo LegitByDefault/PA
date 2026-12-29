@@ -4,6 +4,10 @@ import android.Manifest
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
+import android.app.Activity
+import android.app.RecoverableSecurityException
+import android.provider.MediaStore
+import android.widget.Toast
 import android.os.Build
 import android.os.Bundle
 import android.graphics.drawable.AnimatedImageDrawable
@@ -13,6 +17,7 @@ import android.widget.ImageView
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
+import androidx.activity.result.IntentSenderRequest
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -106,6 +111,7 @@ private fun MyMediaApp() {
     }
     LaunchedEffect(previewEnabled) { if (!previewEnabled) previewItem = null }
     var openedMedia by remember { mutableStateOf<MediaItem?>(null) }
+    var showDeleteConfirmation by remember { mutableStateOf(false) }
     var favorites by remember {
         mutableStateOf(
             context.getSharedPreferences("my_media_local", Context.MODE_PRIVATE)
@@ -131,6 +137,40 @@ private fun MyMediaApp() {
                 media = loadedMedia
                 isLoadingMedia = false
             }
+        }
+    }
+
+    val deleteApproval = rememberLauncherForActivityResult(
+        ActivityResultContracts.StartIntentSenderForResult()
+    ) { result ->
+        if (result.resultCode == Activity.RESULT_OK) {
+            openedMedia = null
+            refresh()
+        }
+    }
+
+    fun requestDelete(item: MediaItem) {
+        try {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+                val request = MediaStore.createDeleteRequest(context.contentResolver, listOf(item.uri))
+                deleteApproval.launch(IntentSenderRequest.Builder(request.intentSender).build())
+            } else {
+                val deleted = context.contentResolver.delete(item.uri, null, null)
+                if (deleted > 0) {
+                    openedMedia = null
+                    refresh()
+                } else {
+                    Toast.makeText(context, "The file was not deleted.", Toast.LENGTH_SHORT).show()
+                }
+            }
+        } catch (error: RecoverableSecurityException) {
+            deleteApproval.launch(
+                IntentSenderRequest.Builder(error.userAction.actionIntent.intentSender).build()
+            )
+        } catch (error: SecurityException) {
+            Toast.makeText(context, "Android denied permission to delete this file.", Toast.LENGTH_LONG).show()
+        } catch (error: Exception) {
+            Toast.makeText(context, "Delete failed: ${error.localizedMessage ?: "unknown error"}", Toast.LENGTH_LONG).show()
         }
     }
 
@@ -477,6 +517,7 @@ private fun MyMediaApp() {
                 MediaViewerDialog(
                     item = item,
                     onDismiss = { openedMedia = null },
+                    onDelete = { showDeleteConfirmation = true },
                     onShare = {
                         val shareIntent = Intent(Intent.ACTION_SEND).apply {
                             type = item.mimeType.ifBlank { "*/*" }
@@ -502,6 +543,25 @@ private fun MyMediaApp() {
                         }
                         context.startActivity(viewIntent)
                     }
+                )
+            }
+            if (showDeleteConfirmation && openedMedia != null) {
+                AlertDialog(
+                    onDismissRequest = { showDeleteConfirmation = false },
+                    title = { Text("Delete this file?") },
+                    text = { Text("\\"${openedMedia?.name}\\" will be deleted from this device. Android may ask you to approve the deletion.") },
+                    confirmButton = {
+                        TextButton(onClick = {
+                            showDeleteConfirmation = false
+                            openedMedia?.let(::requestDelete)
+                        }) { Text("Delete", color = Color(0xFFFF7777)) }
+                    },
+                    dismissButton = {
+                        TextButton(onClick = { showDeleteConfirmation = false }) { Text("Cancel") }
+                    },
+                    containerColor = Panel,
+                    titleContentColor = Paper,
+                    textContentColor = Paper
                 )
             }
             if (showAbout) {
@@ -569,6 +629,7 @@ private fun MediaViewerDialog(
     item: MediaItem,
     onDismiss: () -> Unit,
     onShare: () -> Unit,
+    onDelete: () -> Unit,
     isFavorite: Boolean,
     onToggleFavorite: () -> Unit,
     onOpenExternal: () -> Unit
@@ -595,6 +656,7 @@ private fun MediaViewerDialog(
                 IconButton(onClick = onShare) {
                     Icon(Icons.Default.Share, contentDescription = "Share", tint = Accent)
                 }
+                TextButton(onClick = onDelete) { Text("Delete", color = Color(0xFFFF7777)) }
             }
             Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
                 when (item.kind) {
