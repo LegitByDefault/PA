@@ -5,6 +5,7 @@ on:
     branches: [ my-media-offline-foundation ]
     paths:
       - "tools/export_tinyclip_onnx.py"
+      - "tools/quantize_tinyclip_text.py"
       - "tools/requirements-export.txt"
       - "third_party/TinyCLIP-LICENSE.txt"
       - ".github/workflows/tinyclip-export-validation.yml"
@@ -35,6 +36,13 @@ jobs:
       - name: Export original TinyCLIP checkpoint and verify ONNX Runtime parity
         run: |
           python tools/export_tinyclip_onnx.py --output artifacts/tinyclip
+
+      - name: Experimentally quantize text tower and validate CPU parity
+        run: |
+          python tools/quantize_tinyclip_text.py \
+            --fp32 artifacts/tinyclip/tinyclip_text.onnx \
+            --tokenizer artifacts/tinyclip/tokenizer \
+            --output artifacts/tinyclip/tinyclip_text_dynamic_int8.onnx
 
       - name: Record artifact sizes and SHA-256 hashes
         run: |
