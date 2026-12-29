@@ -52,7 +52,7 @@ jobs:
             "context_length": 77,
             "embedding_dimension": 512,
             "tokenizer_padding_id": 0,
-            "runtime": "ONNX Runtime Android 1.20.1",
+            "runtime": "ONNX Runtime Android 1.21.1",
             "image_tower_bytes": 154550206,
             "text_tower_bytes": 143701613,
             "total_model_graph_bytes": 298251819
@@ -68,11 +68,14 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          gh release delete untagged-707e25044dcee1961523 --yes || true
-          gh release create mymedia-model-tinyclip-39m-v1 \
-            artifacts/model-bundle/mymedia-tinyclip-39m.zip \
-            --draft \
-            --title "My Media TinyCLIP 39M offline model bundle" \
-            --notes "Pinned, validated offline visual-search model bundle for My Media. MIT-licensed TinyCLIP weights; ONNX Runtime Android 1.20.1. No runtime download is required by the app." \
-            --target my-media-offline-foundation
+          if gh release view mymedia-model-tinyclip-39m-v1 >/dev/null 2>&1; then
+            gh release upload mymedia-model-tinyclip-39m-v1 artifacts/model-bundle/mymedia-tinyclip-39m.zip --clobber
+          else
+            gh release create mymedia-model-tinyclip-39m-v1 \
+              artifacts/model-bundle/mymedia-tinyclip-39m.zip \
+              --draft \
+              --title "My Media TinyCLIP 39M offline model bundle" \
+              --notes "Pinned, validated offline visual-search model bundle for My Media. MIT-licensed TinyCLIP weights; ONNX Runtime Android 1.21.1. No runtime download is required by the app." \
+              --target my-media-offline-foundation
+          fi
           gh release view mymedia-model-tinyclip-39m-v1 --json tagName,isDraft,assets
