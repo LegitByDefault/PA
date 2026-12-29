@@ -27,7 +27,7 @@ jobs:
         with:
           name: tinyclip-39m-int4-retrieval-evaluation
           repository: ${{ github.repository }}
-          run-id: 52456148591
+          run-id: 52456834004
           github-token: ${{ github.token }}
           path: artifacts/tinyclip-39m-int4
 
@@ -56,17 +56,18 @@ jobs:
             "license": "MIT",
             "image_tower": "tinyclip_image.onnx",
             "text_tower": "tinyclip_text.onnx",
-            "image_tower_precision": "FP32; INT4 failed the 0.98 embedding-cosine screen",
-            "text_tower_precision": "INT4 weight-only MatMulNBits; symmetric block size 128",
+            "image_tower_precision": "INT4 weight-only MatMulNBits; MLP-only symmetric block size 128; 0.97 cosine screen",
+            "text_tower_precision": "INT4 weight-only MatMulNBits; all constant MatMul weights; symmetric block size 128",
             "image_size": 224,
             "context_length": 77,
             "embedding_dimension": 512,
             "tokenizer_padding_id": 0,
-            "runtime": "ONNX Runtime Android 1.21.1",
-            "image_tower_bytes": 154550206,
+            "runtime": "ONNX Runtime Android 1.32.0",
+            "image_tower_bytes": 67260377,
             "text_tower_bytes": 111795725,
-            "total_model_graph_bytes": 266345931,
-            "text_tower_minimum_embedding_cosine": 0.9840797781944275
+            "total_model_graph_bytes": 179056102,
+            "image_tower_minimum_embedding_cosine": 0.9713412523269653,
+            "text_tower_minimum_embedding_cosine": 0.9842191338539124
           }
           EOF
           cd artifacts/model-int4/model
