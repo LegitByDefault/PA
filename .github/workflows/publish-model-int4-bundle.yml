@@ -1,0 +1,94 @@
+name: Publish My Media TinyCLIP 39M INT4 bundle
+
+on:
+  push:
+    branches: [ my-media-offline-foundation ]
+    paths:
+      - ".github/workflows/publish-model-int4-bundle.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+  actions: read
+
+jobs:
+  bundle:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: Download validated TinyCLIP 39M INT4 evaluation artifact
+        uses: actions/download-artifact@v4
+        with:
+          name: tinyclip-39m-int4-retrieval-evaluation
+          repository: ${{ github.repository }}
+          run-id: 52456148591
+          github-token: ${{ github.token }}
+          path: artifacts/tinyclip-39m-int4
+
+      - name: Generate tokenizer parity fixtures and assemble model bundle
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install -r tools/requirements-tokenizer-fixtures.txt
+          mkdir -p artifacts/model-int4/model/tokenizer
+          cp artifacts/tinyclip-39m-int4/tinyclip_image_q4_selected.onnx artifacts/model-int4/model/tinyclip_image.onnx
+          cp artifacts/tinyclip-39m-int4/tinyclip_text_q4_selected.onnx artifacts/model-int4/model/tinyclip_text.onnx
+          cp artifacts/tinyclip-39m-int4/tokenizer/vocab.json artifacts/model-int4/model/tokenizer/vocab.json
+          cp artifacts/tinyclip-39m-int4/tokenizer/merges.txt artifacts/model-int4/model/tokenizer/merges.txt
+          cp artifacts/tinyclip-39m-int4/tokenizer/tokenizer_config.json artifacts/model-int4/model/tokenizer/tokenizer_config.json
+          cp artifacts/tinyclip-39m-int4/tokenizer/special_tokens_map.json artifacts/model-int4/model/tokenizer/special_tokens_map.json
+          cp artifacts/tinyclip-39m-int4/processor/preprocessor_config.json artifacts/model-int4/model/preprocessor_config.json
+          cp artifacts/tinyclip-39m-int4/tinyclip_image_q4_selected.validation.json artifacts/model-int4/model/image-quantization-validation.json
+          cp artifacts/tinyclip-39m-int4/tinyclip_text_q4_selected.validation.json artifacts/model-int4/model/text-quantization-validation.json
+          cp third_party/TinyCLIP-LICENSE.txt artifacts/model-int4/model/LICENSE.txt
+          python tools/generate_clip_tokenizer_fixtures.py \
+            --tokenizer artifacts/model-int4/model/tokenizer \
+            --output artifacts/model-int4/model/tokenizer-fixtures.json
+          cat > artifacts/model-int4/model/MODEL-MANIFEST.json <<'EOF'
+          {
+            "model_id": "wkcn/TinyCLIP-ViT-39M-16-Text-19M-YFCC15M",
+            "revision": "c283bc6e4a503c2c0723d2921ec0251b74433861",
+            "license": "MIT",
+            "image_tower": "tinyclip_image.onnx",
+            "text_tower": "tinyclip_text.onnx",
+            "image_tower_precision": "FP32; INT4 failed the 0.98 embedding-cosine screen",
+            "text_tower_precision": "INT4 weight-only MatMulNBits; symmetric block size 128",
+            "image_size": 224,
+            "context_length": 77,
+            "embedding_dimension": 512,
+            "tokenizer_padding_id": 0,
+            "runtime": "ONNX Runtime Android 1.21.1",
+            "image_tower_bytes": 154550206,
+            "text_tower_bytes": 111795725,
+            "total_model_graph_bytes": 266345931,
+            "text_tower_minimum_embedding_cosine": 0.9840797781944275
+          }
+          EOF
+          cd artifacts/model-int4/model
+          find . -type f ! -name SHA256SUMS.txt -print0 | sort -z | xargs -0 sha256sum > SHA256SUMS.txt
+          cd ..
+          cd model
+          zip -qr ../mymedia-tinyclip-39m-int4.zip .
+          cd ..
+          sha256sum mymedia-tinyclip-39m-int4.zip
+
+      - name: Create or update private draft INT4 model release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if gh release view mymedia-model-tinyclip-39m-int4-v1 >/dev/null 2>&1; then
+            gh release upload mymedia-model-tinyclip-39m-int4-v1 artifacts/model-int4/mymedia-tinyclip-39m-int4.zip --clobber
+          else
+            gh release create mymedia-model-tinyclip-39m-int4-v1 \
+              artifacts/model-int4/mymedia-tinyclip-39m-int4.zip \
+              --draft \
+              --title "My Media TinyCLIP 39M INT4 offline model bundle" \
+              --notes "Pinned MIT-licensed TinyCLIP 39M model. FP32 image tower and INT4 text tower; tokenizer fixtures included. Android ONNX Runtime 1.21.1 compatibility is being tested. No runtime model download is required." \
+              --target my-media-offline-foundation
+          fi
+          gh release view mymedia-model-tinyclip-39m-int4-v1 --json tagName,isDraft,assets
