@@ -157,3 +157,15 @@ A larger, deterministic COCO validation sample of 500 images and 2,501 human cap
 **Selected for the primary offline build: TinyCLIP-ViT-39M-16-Text-19M-YFCC15M.** It has the strongest measured retrieval and compositional results. The 8M model is substantially smaller but loses about eight percentage points of COCO keyword Recall@5. The 22M candidate is larger than 8M without a large enough retrieval gain to justify the added footprint.
 
 The selected graph bundle consists of a 154,550,206-byte FP32 image tower and a 143,701,613-byte selectively quantized INT8 text tower. The text tower passed the strict minimum cosine threshold, ONNX validation, and ONNX Runtime CPU execution. The resulting 298,251,819 bytes of model graphs are a substantial app-size cost; the primary build accepts that cost for the better measured retrieval quality. Fine-grained attribute and relation matching remains imperfect, as shown by the COLA score, and must be explained in Help.
+
+## Current bundled INT4 candidate (2026-12-29)
+
+This section supersedes the earlier 298.3 MB FP32-image/INT8-text size summary for the current Android development build. The Android build now packages the experimentally selected TinyCLIP 39M INT4 towers from the successful validation artifact produced by workflow run 52456834004.
+
+- Image tower: symmetric block-size-128 INT4 quantization of the 24 MLP MatMul nodes; 67,260,377 bytes (56.48% smaller than FP32). ONNX checker and ONNX Runtime desktop CPU execution passed. Minimum image-embedding cosine against FP32 was 0.97134 over 32 sample images, just above the 0.97 screening threshold.
+- Text tower: symmetric block-size-128 INT4 quantization of all 37 constant-weight MatMul nodes; 111,795,725 bytes (37.25% smaller than FP32). ONNX checker and ONNX Runtime desktop CPU execution passed. Minimum text-embedding cosine against FP32 was 0.98422 over 32 prompts, above the 0.98 screening threshold.
+- Combined graph size: 179,056,102 bytes (about 179.1 MB), excluding tokenizer, processor assets, ONNX Runtime, and the rest of the APK.
+- On the deterministic 500-image COCO validation sample (2,501 paired captions), INT4 text-to-image raw-keyword Recall@1/5/10 was 63.77% / 89.16% / 95.76%. The "a photo of" keyword variant scored 63.97% / 89.56% / 96.24%.
+- On the 210-pair COLA multi-object test, raw-caption pair accuracy was 39.52% and per-image assignment accuracy was 65.48%. The best tested "a photo showing" prompt reached 40.48% pair accuracy and 66.43% per-image accuracy.
+
+The candidate is bundled in the Android development APK, but its validation report still labels it experimental pending Android runtime validation. The Android emulator smoke test must complete model extraction, image-session and text-session creation, image inference, still-image/GIF embedding, and text inference. A successful emulator run still does not replace ARM64 phone testing, personal-library retrieval evaluation, or cold-start/memory/thermal measurements. Do not describe the model as release-approved until those gates pass.
