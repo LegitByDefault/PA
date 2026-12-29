@@ -5,8 +5,32 @@ permissions:
 on:
   push:
     branches: [ main, my-media-offline-foundation ]
+    paths:
+      - "app/**"
+      - "gradle/**"
+      - "build.gradle.kts"
+      - "settings.gradle.kts"
+      - "gradle.properties"
+      - "gradlew"
+      - "gradlew.bat"
+      - "tools/**"
+      - "third_party/**"
+      - ".github/workflows/**"
+      - ".github/scripts/**"
   pull_request:
     branches: [ main ]
+    paths:
+      - "app/**"
+      - "gradle/**"
+      - "build.gradle.kts"
+      - "settings.gradle.kts"
+      - "gradle.properties"
+      - "gradlew"
+      - "gradlew.bat"
+      - "tools/**"
+      - "third_party/**"
+      - ".github/workflows/**"
+      - ".github/scripts/**"
   workflow_dispatch:
 
 concurrency:
