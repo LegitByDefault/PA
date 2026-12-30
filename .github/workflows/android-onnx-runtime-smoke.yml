@@ -1,9 +1,14 @@
 name: Android ONNX Runtime smoke tests
 
 on:
-  # Emulator/ONNX integration is useful as an explicit validation, but its
-  # hosted-device startup is slow and can stall independently of app builds.
-  # Keep it manual so normal commits are gated by the reliable Android build.
+  # Run this expensive integration test only when its harness changes. Normal
+  # app commits remain gated by the faster Android build workflow.
+  push:
+    branches: [my-media-offline-foundation]
+    paths:
+      - ".github/workflows/android-onnx-runtime-smoke.yml"
+      - ".github/scripts/run-android-onnx-smoke.sh"
+      - "app/src/androidTest/java/com/legitbydefault/mymedia/semantic/OnnxRuntimeModelSmokeTest.kt"
   workflow_dispatch:
 
 permissions:
@@ -19,7 +24,7 @@ jobs:
     # Linux hosted runners lack KVM; TCG x86_64 boot never completes. Use
     # native Apple Silicon virtualization and the matching Android ABI.
     runs-on: macos-15
-    timeout-minutes: 60
+    timeout-minutes: 70
     steps:
       - uses: actions/checkout@v4
 
@@ -85,7 +90,7 @@ jobs:
           sysctl -n kern.hv_support | grep -qx 1
 
       - name: Run tokenizer parity and ONNX Runtime CPU tests in Android emulator
-        timeout-minutes: 15
+        timeout-minutes: 40
         uses: reactivecircus/android-emulator-runner@v2
         with:
           api-level: 34
@@ -94,7 +99,7 @@ jobs:
           target: default
           cores: 4
           ram-size: 4096M
-          emulator-boot-timeout: 300
+          emulator-boot-timeout: 600
           emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim -camera-back none
           disable-animations: true
           script: bash .github/scripts/run-android-onnx-smoke.sh
