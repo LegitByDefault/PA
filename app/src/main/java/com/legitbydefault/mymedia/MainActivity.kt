@@ -21,6 +21,9 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
 import androidx.activity.result.IntentSenderRequest
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -108,6 +111,7 @@ private fun MyMediaApp() {
     var drawerOpen by remember { mutableStateOf(false) }
     val drawerState = rememberDrawerState(initialValue = DrawerValue.Closed)
     val scope = rememberCoroutineScope()
+    val lifecycleOwner = LocalLifecycleOwner.current
     var previewEnabled by remember {
         mutableStateOf(context.getSharedPreferences("my_media_local", Context.MODE_PRIVATE).getBoolean("press_preview_enabled", true))
     }
@@ -218,35 +222,46 @@ private fun MyMediaApp() {
             isLoadingMedia = true
             mediaLoadError = null
             val scanResult = withContext(Dispatchers.IO) {
-                runCatching {
-                    val scan = MediaStoreRepository(context).scanMedia()
-                    val database = MediaIndexDatabase(context)
-                    val stats = try {
-                        database.sync(
-                            scan.items,
-                            removeMissing = scan.complete && hasFullMediaAccess(context),
-                            scanStartedAt = scan.scanStartedAt
+                if (!hasMediaPermission(context)) {
+                    Triple(
+                        emptyList<MediaItem>(),
+                        null,
+                        "Media access is disabled. Grant access in Android Settings to show your library."
+                    )
+                } else {
+                    runCatching {
+                        val scan = MediaStoreRepository(context).scanMedia()
+                        val fullAccess = hasFullMediaAccess(context)
+                        val database = MediaIndexDatabase(context)
+                        val stats = try {
+                            database.sync(
+                                scan.items,
+                                removeMissing = scan.complete && fullAccess,
+                                scanStartedAt = scan.scanStartedAt
+                            )
+                            database.stats()
+                        } finally {
+                            database.close()
+                        }
+                        MediaEmbeddingWorker.enqueue(context)
+                        val replaceVisibleMedia = MediaScanDisplayPolicy.shouldReplaceVisibleMedia(
+                            scanComplete = scan.complete,
+                            hasAnyAccess = true,
+                            hasFullAccess = fullAccess
                         )
-                        database.stats()
-                    } finally {
-                        database.close()
-                    }
-                    MediaEmbeddingWorker.enqueue(context)
-                    if (scan.complete) {
-                        Triple(scan.items, stats, null)
-                    } else {
+                        Triple(
+                            if (replaceVisibleMedia) scan.items else null,
+                            stats,
+                            if (scan.complete) null else
+                                "Android could not read every media collection. The list shows only items currently returned by Android; retry the refresh."
+                        )
+                    }.getOrElse { error ->
                         Triple(
                             null,
-                            stats,
-                            "Android could not read every media collection. Your last complete library view is being kept; retry the refresh."
+                            null,
+                            error.localizedMessage ?: "Could not refresh the media library. Your existing view has been kept."
                         )
                     }
-                }.getOrElse { error ->
-                    Triple(
-                        null,
-                        null,
-                        error.localizedMessage ?: "Could not refresh the media library. Your existing view has been kept."
-                    )
                 }
             }
             // Ignore an older scan if a newer refresh was requested while it was running.
@@ -416,6 +431,17 @@ private fun MyMediaApp() {
                 periodicIndex
             )
         }
+    }
+
+    DisposableEffect(lifecycleOwner) {
+        val observer = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_RESUME) {
+                granted = hasMediaPermission(context)
+                refresh()
+            }
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
     }
 
     MaterialTheme(
