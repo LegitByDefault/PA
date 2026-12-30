@@ -1,14 +1,7 @@
 name: Android ONNX Runtime smoke tests
 
 on:
-  # Run this expensive integration test only when its harness changes. Normal
-  # app commits remain gated by the faster Android build workflow.
-  push:
-    branches: [my-media-offline-foundation]
-    paths:
-      - ".github/workflows/android-onnx-runtime-smoke.yml"
-      - ".github/scripts/run-android-onnx-smoke.sh"
-      - "app/src/androidTest/java/com/legitbydefault/mymedia/semantic/OnnxRuntimeModelSmokeTest.kt"
+  # Run only on demand. Do not queue emulator jobs for routine app commits.
   workflow_dispatch:
 
 permissions:
