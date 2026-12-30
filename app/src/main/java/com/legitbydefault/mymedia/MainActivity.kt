@@ -126,6 +126,9 @@ private fun MyMediaApp() {
         }
     }
     LaunchedEffect(previewEnabled) { if (!previewEnabled) previewItem = null }
+    LaunchedEffect(selectedTab, selectedFilter, query, visualSearchMode, openedAlbum, openedFolderPath) {
+        previewItem = null
+    }
     var openedMedia by remember { mutableStateOf<MediaItem?>(null) }
     var showDeleteConfirmation by remember { mutableStateOf(false) }
     var destinationTreeUri by remember { mutableStateOf(context.getSharedPreferences("my_media_local", Context.MODE_PRIVATE).getString("destination_tree_uri", null)) }
@@ -744,7 +747,7 @@ private fun MyMediaApp() {
                                         item = item,
                                         isPreviewing = previewItem?.uri == item.uri,
                                         previewPlayer = previewPlayer,
-                                        onClick = { openedMedia = item },
+                                        onClick = { previewItem = null; openedMedia = item },
 
                                         isFavorite = item.uri.toString() in favorites,
 
@@ -794,7 +797,7 @@ private fun MyMediaApp() {
                                         item = item,
                                         isPreviewing = previewItem?.uri == item.uri,
                                         previewPlayer = previewPlayer,
-                                        onClick = { openedMedia = item },
+                                        onClick = { previewItem = null; openedMedia = item },
 
                                         isFavorite = item.uri.toString() in favorites,
 
@@ -860,7 +863,7 @@ private fun MyMediaApp() {
                                 item = item,
                                 isPreviewing = previewItem?.uri == item.uri,
                                 previewPlayer = previewPlayer,
-                                onClick = { openedMedia = item },
+                                onClick = { previewItem = null; openedMedia = item },
 
                                 isFavorite = item.uri.toString() in favorites,
 
