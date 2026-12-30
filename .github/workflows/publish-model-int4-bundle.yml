@@ -96,7 +96,7 @@ jobs:
               artifacts/model-int4/mymedia-tinyclip-39m-int4.zip \
               --draft \
               --title "My Media TinyCLIP 39M INT4 offline model bundle" \
-              --notes "Pinned MIT-licensed TinyCLIP 39M model. FP32 image tower and INT4 text tower; tokenizer fixtures included. Android ONNX Runtime 1.21.1 compatibility is being tested. No runtime model download is required." \
+              --notes "Pinned MIT-licensed TinyCLIP 39M model. Image and text towers use INT4 weight-only MatMulNBits quantization; tokenizer parity fixtures and SHA-256 checksums are included. The bundle manifest targets ONNX Runtime Android 1.32.0. Android-device inference compatibility remains unverified. No runtime model download is required." \
               --target my-media-offline-foundation
           fi
           gh release view mymedia-model-tinyclip-39m-int4-v1 --json tagName,isDraft,assets
