@@ -146,6 +146,7 @@ private fun MyMediaApp() {
 
     var mediaRefreshToken by remember { mutableIntStateOf(0) }
     var isLoadingMedia by remember { mutableStateOf(false) }
+    var mediaLoadError by remember { mutableStateOf<String?>(null) }
     var localIndexStats by remember { mutableStateOf(MediaIndexStats(0, 0, 0L)) }
 
     fun refreshIndexStats() {
@@ -212,24 +213,44 @@ private fun MyMediaApp() {
         val requestToken = mediaRefreshToken
         scope.launch {
             isLoadingMedia = true
+            mediaLoadError = null
             val scanResult = withContext(Dispatchers.IO) {
                 runCatching {
                     val scan = MediaStoreRepository(context).scanMedia()
                     val database = MediaIndexDatabase(context)
                     val stats = try {
-                        database.sync(scan.items, removeMissing = scan.complete && hasFullMediaAccess(context), scanStartedAt = scan.scanStartedAt)
+                        database.sync(
+                            scan.items,
+                            removeMissing = scan.complete && hasFullMediaAccess(context),
+                            scanStartedAt = scan.scanStartedAt
+                        )
                         database.stats()
                     } finally {
                         database.close()
                     }
                     MediaEmbeddingWorker.enqueue(context)
-                    scan.items to stats
-                }.getOrElse { emptyList<MediaItem>() to MediaIndexStats(0, 0, 0L) }
+                    if (scan.complete) {
+                        Triple(scan.items, stats, null)
+                    } else {
+                        Triple(
+                            null,
+                            stats,
+                            "Android could not read every media collection. Your last complete library view is being kept; retry the refresh."
+                        )
+                    }
+                }.getOrElse { error ->
+                    Triple(
+                        null,
+                        null,
+                        error.localizedMessage ?: "Could not refresh the media library. Your existing view has been kept."
+                    )
+                }
             }
             // Ignore an older scan if a newer refresh was requested while it was running.
             if (requestToken == mediaRefreshToken) {
-                media = scanResult.first
-                localIndexStats = scanResult.second
+                scanResult.first?.let { media = it }
+                scanResult.second?.let { localIndexStats = it }
+                mediaLoadError = scanResult.third
                 isLoadingMedia = false
             }
         }
@@ -601,6 +622,14 @@ private fun MyMediaApp() {
                     }
                 }
                 Text("${media.size} ITEMS", color = Color.Gray, style = MaterialTheme.typography.labelSmall)
+            }
+            mediaLoadError?.let { message ->
+                Text(
+                    message,
+                    color = Color(0xFFFFCC80),
+                    style = MaterialTheme.typography.bodySmall,
+                    modifier = Modifier.padding(bottom = 8.dp)
+                )
             }
 
             if (!granted) {
