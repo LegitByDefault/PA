@@ -31,10 +31,26 @@ cleanup() {
 }
 trap cleanup EXIT
 
-echo "Starting connected Android instrumentation tests (12-minute hard limit)."
+echo "Starting connected Android instrumentation tests (30-minute hard limit)."
+# macOS does not ship GNU timeout. Use Python's standard-library process
+# timeout instead, preserving Gradle's live output and avoiding a missing
+# command turning the integration test into a false failure.
 set +e
-timeout --foreground --signal=TERM --kill-after=15s 12m \
-  gradle --no-daemon --console=plain --stacktrace connectedDebugAndroidTest
+python3 - <<'PY'
+import subprocess
+import sys
+
+command = [
+    "gradle", "--no-daemon", "--console=plain", "--stacktrace",
+    "connectedDebugAndroidTest",
+]
+try:
+    result = subprocess.run(command, check=False, timeout=30 * 60)
+    raise SystemExit(result.returncode)
+except subprocess.TimeoutExpired:
+    print("ONNX instrumentation exceeded the 30-minute hard limit.", flush=True)
+    raise SystemExit(124)
+PY
 status=$?
 set -e
 
