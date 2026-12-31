@@ -152,6 +152,13 @@ private fun MyMediaApp() {
     LaunchedEffect(selectedTab, selectedFilter, query, visualSearchMode, openedAlbum, openedFolderPath) {
         previewItem = null
     }
+    // Discard results from an earlier query or search mode immediately.
+    // The in-flight encoder may finish, but its request token will no longer match.
+    LaunchedEffect(query, visualSearchMode) {
+        visualSearchRequestToken += 1
+        visualResults = null
+        visualSearchError = null
+    }
     var openedMedia by remember { mutableStateOf<MediaItem?>(null) }
     var showDeleteConfirmation by remember { mutableStateOf(false) }
     var destinationTreeUri by remember { mutableStateOf(context.getSharedPreferences("my_media_local", Context.MODE_PRIVATE).getString("destination_tree_uri", null)) }
