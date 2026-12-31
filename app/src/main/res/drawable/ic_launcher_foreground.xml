@@ -4,17 +4,21 @@
     android:height="108dp"
     android:viewportWidth="108"
     android:viewportHeight="108">
+    <!-- Two overlapping photo frames form a bold M. -->
     <path
         android:fillColor="#00000000"
-        android:pathData="M16,74 L16,36 L32,56 L48,36 L48,74 M60,74 L60,36 L76,56 L92,36 L92,74"
-        android:strokeColor="#83A9FF"
+        android:pathData="M18,76 L18,32 L39,55 L54,38 L69,55 L90,32 L90,76"
+        android:strokeColor="#FFFFFFFF"
         android:strokeWidth="7"
         android:strokeLineCap="round"
         android:strokeLineJoin="round" />
     <path
-        android:fillColor="#83A9FF"
-        android:pathData="M16,83 L92,83"
-        android:strokeColor="#83A9FF"
-        android:strokeWidth="3"
+        android:fillColor="#00000000"
+        android:pathData="M27,25 L81,25"
+        android:strokeColor="#FFFFFFFF"
+        android:strokeWidth="5"
         android:strokeLineCap="round" />
+    <path
+        android:fillColor="#FFFF4B4B"
+        android:pathData="M76,78 L91,78 L91,91 L76,91 Z" />
 </vector>
