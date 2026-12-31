@@ -25,7 +25,7 @@
 - Foreground refresh and a 12-hour WorkManager job synchronize the catalog.
 - Each scan records its start time. A scan that began before the last committed scan is rejected, preventing out-of-order scans from overwriting newer rows or deleting records added by a newer scan.
 - Stale records are removed only after complete image and video scans with full media access.
-- Settings displays catalog count, pending embedding count, and last successful scan time. Embeddings and semantic search are not active yet.
+- Settings displays catalog count, pending, indexed, and skipped embedding counts, last successful scan time, and current batch progress. On-device embeddings and Visual search are implemented; their retrieval quality and Android ONNX Runtime compatibility still require physical-device acceptance testing.
 
 ## Verification still required
 
