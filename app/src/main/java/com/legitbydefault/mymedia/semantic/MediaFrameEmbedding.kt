@@ -51,48 +51,15 @@ internal object MediaFrameEmbedding {
         return if (frames.isEmpty()) encodeStill(context, encoder, uri) else encodeFrames(encoder, frames)
     }
 
-    @Suppress("DEPRECATION")
+    /**
+     * Decodes the first GIF frame with ImageDecoder. The legacy Movie API can segfault
+     * in Android 15's native HWUI path when drawing into a software bitmap. A stable
+     * representative frame keeps GIF indexing/search available without risking a
+     * process-wide native crash.
+     */
     internal fun decodeGifFrames(context: Context, uri: Uri): List<Bitmap> {
-        val movie = try {
-            context.contentResolver.openInputStream(uri)?.use { Movie.decodeStream(it) }
-        } catch (error: SecurityException) {
-            throw error
-        } catch (_: Exception) {
-            null
-        } ?: return emptyList()
-
-        val sourceWidth = movie.width().coerceAtLeast(1)
-        val sourceHeight = movie.height().coerceAtLeast(1)
-        val scale = minOf(1.0, MAX_DECODED_SIDE.toDouble() / max(sourceWidth, sourceHeight))
-        val targetWidth = (sourceWidth * scale).roundToInt().coerceAtLeast(1)
-        val targetHeight = (sourceHeight * scale).roundToInt().coerceAtLeast(1)
-        val duration = movie.duration().coerceAtLeast(0)
-        val lastFrameTime = (duration - 1).coerceAtLeast(0)
-        val sampleTimes = if (duration > 1) {
-            listOf(0, duration / 2, lastFrameTime).distinct()
-        } else listOf(0)
-
-        val frames = ArrayList<Bitmap>(sampleTimes.size)
-        return try {
-            sampleTimes.forEach { time ->
-                movie.setTime(time)
-                val bitmap = Bitmap.createBitmap(targetWidth, targetHeight, Bitmap.Config.ARGB_8888)
-                val canvas = Canvas(bitmap)
-                canvas.scale(
-                    targetWidth.toFloat() / sourceWidth,
-                    targetHeight.toFloat() / sourceHeight
-                )
-                movie.draw(canvas, 0f, 0f)
-                frames += bitmap
-            }
-            frames
-        } catch (error: SecurityException) {
-            frames.forEach { it.recycle() }
-            throw error
-        } catch (error: Exception) {
-            frames.forEach { it.recycle() }
-            emptyList()
-        }
+        val frame = decodeBitmap(context, uri) ?: return emptyList()
+        return listOf(frame)
     }
 
     private fun extractVideoFrames(context: Context, uri: Uri): List<Bitmap> {

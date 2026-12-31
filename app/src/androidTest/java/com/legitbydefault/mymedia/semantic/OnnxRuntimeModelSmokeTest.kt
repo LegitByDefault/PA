@@ -76,7 +76,7 @@ class OnnxRuntimeModelSmokeTest {
                     val gifUri = Uri.fromFile(gifFile)
                     Log.i(TAG, "PHASE 5/7: starting animated GIF frame decode")
                     val gifFrames = MediaFrameEmbedding.decodeGifFrames(context, gifUri)
-                    assertTrue("Expected multiple decoded GIF frames", gifFrames.size >= 2)
+                    assertTrue("Expected a representative decoded GIF frame", gifFrames.isNotEmpty())
                     gifFrames.forEach { it.recycle() }
                     val gifItem = MediaItem(
                         id = 2L,
