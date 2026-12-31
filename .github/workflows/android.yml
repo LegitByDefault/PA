@@ -100,7 +100,7 @@ jobs:
         with:
           gradle-version: '8.9'
       - name: Run unit tests and assemble debug and release APKs
-        run: gradle --no-daemon --console=plain --stacktrace testDebugUnitTest assembleDebug assembleRelease
+        run: gradle --no-daemon --console=plain --stacktrace testDebugUnitTest assembleDebugAndroidTest assembleDebug assembleRelease
       - name: Verify debug and release APKs have no network permissions
         run: |
           SDK_DIR="${ANDROID_HOME:-$ANDROID_SDK_ROOT}"
