@@ -503,7 +503,7 @@ private fun MyMediaApp() {
                 },
                 onChooseDestination = { destinationFolderPicker.launch(destinationTreeUri?.let(Uri::parse)) },
                 localIndexStats = localIndexStats,
-                onIndexNow = { MediaEmbeddingWorker.enqueue(context) },
+                onIndexNow = { refresh() },
                 onRetryFailed = { retryFailedEmbeddings() },
                 onRefreshStats = { refreshIndexStats() },
                 onClearDestination = {
@@ -1194,7 +1194,7 @@ private fun HelpPage(onBack: () -> Unit) {
         Text("Pictures shows the media list. Albums groups items using Android's folder/album metadata. Folders lets you move through folders that contain indexed media. This is not an unrestricted file manager and empty folders are not currently listed.", color = Paper)
         Spacer(Modifier.height(16.dp))
         Text("SEARCH AND FILTERS", color = Accent, style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold)
-        Text("Filename mode searches names. Visual mode compares your description against locally indexed photos and representative video/GIF frames. Results are ranked by similarity and may miss small objects or complex relationships. The first visual search may take longer while the bundled model is loaded. The gallery refresh and a background scan about every 12 hours queue embedding work in small batches when battery is not low. Files the decoder cannot process are skipped; Settings lets you retry them. When Android grants access to selected media only, the catalog does not delete unseen records.", color = Paper)
+        Text("Filename mode searches names. Visual mode compares your description against locally indexed photos and representative video/GIF frames. Results are ranked by similarity and may miss small objects or complex relationships. The first visual search may take longer while the bundled model is loaded. Tap Index now in Settings to rescan the device library and queue visual embeddings; a background scan also runs about every 12 hours. Embedding work runs in small batches when battery is not low. Files the decoder cannot process are skipped; Settings lets you retry them. When Android grants access to selected media only, the catalog does not delete unseen records.", color = Paper)
         Spacer(Modifier.height(16.dp))
         Text("VIEW, SHARE, AND FAVORITES", color = Accent, style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold)
         Text("Tap an item to open it. Tap the star at the top-right of any thumbnail to add or remove it from Favorites; a filled gold star means it is saved. The same star control is available in the full-screen viewer. Favorites are stored on this device and can be shown with the Favorites filter. Photos display in the viewer; videos and GIFs play in the app. Use Share to send the original file through Android's Sharesheet. Available destinations depend on apps installed on your device.", color = Paper)
