@@ -85,7 +85,10 @@ jobs:
           test -s app/src/main/assets/model/tinyclip_image.onnx
           test -s app/src/main/assets/model/tinyclip_text.onnx
           test -s app/src/main/assets/model/tokenizer/vocab.json
+          test -s app/src/main/assets/model/tokenizer/merges.txt
+          test -s app/src/main/assets/model/SHA256SUMS.txt
           test -s app/src/main/assets/model/tokenizer-fixtures.json
+          (cd app/src/main/assets/model && sha256sum --check SHA256SUMS.txt)
 
       - name: Check model and retrieval tool syntax
         run: python3 -m py_compile tools/export_tinyclip_onnx.py tools/export_tinyclip_openclip_onnx.py tools/clip_tokenization.py tools/quantize_tinyclip_text.py tools/quantize_tinyclip_4bit.py tools/generate_clip_tokenizer_fixtures.py tools/evaluate_tinyclip_retrieval.py tools/evaluate_tinyclip_cola.py

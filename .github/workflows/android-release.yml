@@ -55,7 +55,11 @@ jobs:
           unzip -q artifacts/model-bundle/mymedia-tinyclip-39m-int4.zip -d app/src/main/assets/model
           test -s app/src/main/assets/model/tinyclip_image.onnx
           test -s app/src/main/assets/model/tinyclip_text.onnx
+          test -s app/src/main/assets/model/tokenizer/vocab.json
+          test -s app/src/main/assets/model/tokenizer/merges.txt
+          test -s app/src/main/assets/model/SHA256SUMS.txt
           test -s app/src/main/assets/model/tokenizer-fixtures.json
+          (cd app/src/main/assets/model && sha256sum --check SHA256SUMS.txt)
 
       - uses: actions/setup-java@v4
         with:
