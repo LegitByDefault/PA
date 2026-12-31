@@ -99,6 +99,16 @@ class MainActivity : ComponentActivity() {
     }
 }
 
+private fun MediaItem.albumKey(): String =
+    bucketId?.takeIf { it.isNotBlank() }?.let { "bucket:$it" }
+        ?: relativePath?.trim('/')?.takeIf { it.isNotBlank() }?.let { "path:$it" }
+        ?: "name:${bucketName?.takeIf { it.isNotBlank() } ?: "Other"}"
+
+private fun MediaItem.albumDisplayName(): String =
+    bucketName?.takeIf { it.isNotBlank() }
+        ?: relativePath?.trimEnd('/')?.substringAfterLast('/')?.takeIf { it.isNotBlank() }
+        ?: "Other"
+
 @Composable
 private fun MyMediaApp() {
     val context = LocalContext.current
@@ -112,7 +122,7 @@ private fun MyMediaApp() {
     var visualSearchRequestToken by remember { mutableIntStateOf(0) }
     var selectedFilter by remember { mutableStateOf("All") }
     var selectedTab by remember { mutableStateOf("Pictures") }
-    var openedAlbum by remember { mutableStateOf<String?>(null) }
+    var openedAlbum by remember { mutableStateOf<Pair<String, String>?>(null) }
     var openedFolderPath by remember { mutableStateOf<String?>(null) }
     var showAbout by remember { mutableStateOf(false) }
     var showSettings by remember { mutableStateOf(false) }
@@ -807,12 +817,12 @@ private fun MyMediaApp() {
                     }
                 } else if (selectedTab == "Albums") {
                     if (openedAlbum != null) {
-                        val albumItems = filtered.filter { (it.bucketName ?: "Other") == openedAlbum }
+                        val albumItems = filtered.filter { it.albumKey() == openedAlbum?.first }
                         Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
                             IconButton(onClick = { openedAlbum = null }) {
                                 Icon(Icons.Default.ArrowBack, contentDescription = "Back to albums", tint = Paper)
                             }
-                            Text(openedAlbum ?: "", color = Paper, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+                            Text(openedAlbum?.second.orEmpty(), color = Paper, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
                             Spacer(Modifier.weight(1f))
                             Text("${albumItems.size} ITEMS", color = Color.Gray, style = MaterialTheme.typography.labelSmall)
                         }
@@ -855,18 +865,20 @@ private fun MyMediaApp() {
                             }
                         }
                     } else {
-                        val albums = filtered.groupBy { it.bucketName ?: "Other" }.toList().sortedBy { it.first.lowercase() }
+                        val albums = filtered.groupBy { it.albumKey() }
+                            .map { (key, items) -> Triple(key, items.first().albumDisplayName(), items) }
+                            .sortedBy { it.second.lowercase() }
                         LazyVerticalGrid(
                             columns = GridCells.Fixed(2),
                             contentPadding = PaddingValues(bottom = 24.dp),
                             horizontalArrangement = Arrangement.spacedBy(10.dp),
                             verticalArrangement = Arrangement.spacedBy(10.dp)
                         ) {
-                            items(albums, key = { it.first }) { (name, albumMedia) ->
+                            items(albums, key = { it.first }) { (key, name, albumMedia) ->
                                 Column(
                                     Modifier.fillMaxWidth()
                                         .background(Panel, RoundedCornerShape(14.dp))
-                                        .clickable { openedAlbum = name }
+                                        .clickable { openedAlbum = key to name }
                                         .padding(12.dp)
                                 ) {
                                     Text(name, fontWeight = FontWeight.SemiBold)
