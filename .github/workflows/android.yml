@@ -199,6 +199,25 @@ jobs:
           disable-animations: true
           script: gradle --no-daemon --console=plain connectedDebugAndroidTest
 
+      - name: Capture Android instrumentation diagnostics
+        if: always()
+        run: |
+          mkdir -p artifacts/android-test-diagnostics
+          adb devices -l > artifacts/android-test-diagnostics/adb-devices.txt 2>&1 || true
+          adb logcat -d -v threadtime > artifacts/android-test-diagnostics/logcat.txt 2>&1 || true
+          adb logcat -b crash -d -v threadtime > artifacts/android-test-diagnostics/crash-logcat.txt 2>&1 || true
+          adb shell dumpsys meminfo > artifacts/android-test-diagnostics/meminfo.txt 2>&1 || true
+          cp -R app/build/reports/androidTests/connected/debug artifacts/android-test-diagnostics/test-report 2>/dev/null || true
+          cp -R app/build/outputs/androidTest-results/connected/debug artifacts/android-test-diagnostics/test-results 2>/dev/null || true
+
+      - name: Upload Android instrumentation diagnostics
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: my-media-android-test-diagnostics
+          path: artifacts/android-test-diagnostics/
+          if-no-files-found: warn
+
   # Windows companion remains deferred until Android release readiness.
   windows-build:
     if: ${{ false }}
