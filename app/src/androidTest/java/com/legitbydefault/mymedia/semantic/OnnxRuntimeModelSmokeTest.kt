@@ -4,6 +4,7 @@ import android.graphics.Bitmap
 import android.graphics.Color
 import android.net.Uri
 import android.util.Log
+import android.os.SystemClock
 import android.util.Base64
 import com.legitbydefault.mymedia.MediaItem
 import com.legitbydefault.mymedia.MediaKind
@@ -39,6 +40,19 @@ class OnnxRuntimeModelSmokeTest {
                 assertTrue(imageEmbedding.all { it.isFinite() })
                 assertEquals(1f, imageEmbedding.sumOf { it.toDouble() * it.toDouble() }.toFloat(), 0.001f)
                 Log.i(TAG, "PHASE 3/7 COMPLETE: image-tower CPU inference completed")
+                // Warmed-up on-device model latency sample. Report measurements without
+                // imposing brittle timing thresholds on shared hosted emulator hardware.
+                val imageLatencyMs = (1..7).map {
+                    val started = SystemClock.elapsedRealtimeNanos()
+                    encoder.encodeImage(bitmap)
+                    (SystemClock.elapsedRealtimeNanos() - started) / 1_000_000.0
+                }.sorted()
+                val textLatencyMs = (1..7).map {
+                    val started = SystemClock.elapsedRealtimeNanos()
+                    encoder.encodeText("a red motorcycle parked in green grass")
+                    (SystemClock.elapsedRealtimeNanos() - started) / 1_000_000.0
+                }.sorted()
+                Log.i(TAG, "PERF warmed image encode ms median=${imageLatencyMs[3]} p95=${imageLatencyMs[6]}; text encode ms median=${textLatencyMs[3]} p95=${textLatencyMs[6]}")
 
                 val imageFile = File(context.cacheDir, "tinyclip-frame-smoke.png")
                 try {
