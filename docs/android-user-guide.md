@@ -79,7 +79,7 @@ The catalog stores file metadata and normalized visual embeddings in the app's p
 
 - A gallery refresh and a periodic background scan update metadata.
 - Visual embedding work runs in small resumable batches.
-- Photos are embedded directly. Videos and GIFs are represented by a small number of sampled frames.
+- Photos are embedded directly. Videos use three sampled frames near the beginning, midpoint, and end. GIF indexing currently embeds only the first decoded frame, so visual search can miss content that appears later in an animation.
 - Background embedding work waits until Android reports that the battery is not low.
 - Settings shows the media count, pending embeddings, completed embeddings, skipped items, last scan, and current batch progress.
 - **Index now** queues pending work.
