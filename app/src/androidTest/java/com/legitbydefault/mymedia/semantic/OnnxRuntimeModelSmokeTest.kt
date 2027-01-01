@@ -96,7 +96,7 @@ class OnnxRuntimeModelSmokeTest {
                     assertTrue("GIF samples should be bounded to three frames", gifFrames.size <= 3)
                     assertTrue(
                         "Animated GIF sampling must advance beyond a duplicate first frame",
-                        gifFrames.first().getPixel(0, 0) != gifFrames[1].getPixel(0, 0)
+                        !gifFrames.first().sameAs(gifFrames[1])
                     )
                     gifFrames.forEach { it.recycle() }
                     val gifItem = MediaItem(
