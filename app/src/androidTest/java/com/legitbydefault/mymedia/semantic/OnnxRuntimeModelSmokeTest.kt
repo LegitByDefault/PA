@@ -4,6 +4,7 @@ import android.graphics.Bitmap
 import android.graphics.Color
 import android.net.Uri
 import android.util.Log
+import android.util.Base64
 import com.legitbydefault.mymedia.MediaItem
 import com.legitbydefault.mymedia.MediaKind
 import java.io.File
@@ -69,10 +70,11 @@ class OnnxRuntimeModelSmokeTest {
 
                 val gifFile = File(context.cacheDir, "tinyclip-animated-smoke.gif")
                 try {
-                    InstrumentationRegistry.getInstrumentation().context.assets
-                        .open("animated-sample.gif").use { input ->
-                            gifFile.outputStream().use { output -> input.copyTo(output) }
-                        }
+                    // Keep the smoke fixture self-contained and valid. The previous
+                    // checked-in GIF was truncated inside its first image-data sub-block.
+                    val gifBytes = Base64.decode(ANIMATED_GIF_FIXTURE_BASE64, Base64.DEFAULT)
+                    gifFile.outputStream().use { output -> output.write(gifBytes) }
+                    assertTrue("Generated GIF fixture is empty", gifFile.length() > 0L)
                     val gifUri = Uri.fromFile(gifFile)
                     Log.i(TAG, "PHASE 5/7: starting animated GIF frame decode")
                     val gifFrames = MediaFrameEmbedding.decodeGifFrames(context, gifUri)
@@ -114,5 +116,7 @@ class OnnxRuntimeModelSmokeTest {
 
     companion object {
         private const val TAG = "MyMediaORTSmoke"
+        private const val ANIMATED_GIF_FIXTURE_BASE64 =
+            "R0lGODlhIAAgAIEAAP8AAAAAAAAAAAAAACH/C05FVFNDQVBFMi4wAwEAAAAh+QQACgAAACwAAAAAIAAgAAAINQABCBxIsKDBgwgTKlzIsKHDhxAjSpxIsaLFixgzatzIsaPHjyBDihxJsqTJkyhTqlzJUmRAACH5BAEKAAEALAAAAAAgACAAgQD/AAAAAAAAAAAAAAg1AAEIHEiwoMGDCBMqXMiwocOHECNKnEixosWLGDNq3Mixo8ePIEOKHEmypMmTKFOqXMlSZEAAOw=="
     }
 }
