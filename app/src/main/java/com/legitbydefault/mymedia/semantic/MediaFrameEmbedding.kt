@@ -2,10 +2,12 @@ package com.legitbydefault.mymedia.semantic
 
 import android.content.Context
 import android.graphics.Bitmap
+import android.graphics.BitmapFactory
 import android.graphics.Canvas
 import android.graphics.ImageDecoder
 import android.media.MediaMetadataRetriever
 import android.net.Uri
+import android.util.Log
 import com.legitbydefault.mymedia.EmbeddingVectorCodec
 import com.legitbydefault.mymedia.MediaItem
 import com.legitbydefault.mymedia.MediaKind
@@ -85,8 +87,40 @@ internal object MediaFrameEmbedding {
             }
         } catch (error: SecurityException) {
             throw error
-        } catch (_: Exception) {
-            emptyList()
+        } catch (error: Exception) {
+            Log.w(TAG, "ImageDecoder GIF frame extraction failed; trying bounded BitmapFactory fallback", error)
+            decodeGifWithBitmapFactory(context, uri)?.let(::listOf) ?: emptyList()
+        }
+    }
+
+    /**
+     * Some Android builds reject animated sources in decodeDrawable. BitmapFactory's
+     * GIF codec can still return the first frame; decode bounds first so large source
+     * files cannot allocate an unbounded bitmap during indexing.
+     */
+    private fun decodeGifWithBitmapFactory(context: Context, uri: Uri): Bitmap? {
+        fun open() = if (uri.scheme == "file") {
+            val path = uri.path ?: return null
+            File(path).inputStream()
+        } else {
+            context.contentResolver.openInputStream(uri)
+        }
+        return try {
+            val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+            open()?.use { BitmapFactory.decodeStream(it, null, bounds) } ?: return null
+            if (bounds.outWidth <= 0 || bounds.outHeight <= 0) return null
+            var sampleSize = 1
+            while (max(bounds.outWidth, bounds.outHeight) / sampleSize > MAX_DECODED_SIDE * 2) {
+                sampleSize *= 2
+            }
+            val options = BitmapFactory.Options().apply { inSampleSize = sampleSize }
+            val decoded = open()?.use { BitmapFactory.decodeStream(it, null, options) } ?: return null
+            limitDecodedSize(decoded)
+        } catch (error: SecurityException) {
+            throw error
+        } catch (error: Exception) {
+            Log.w(TAG, "BitmapFactory GIF fallback failed", error)
+            null
         }
     }
 
@@ -153,6 +187,8 @@ internal object MediaFrameEmbedding {
         }
         return EmbeddingVectorCodec.normalize(pooled)
     }
+
+    private const val TAG = "MediaFrameEmbedding"
 
     private fun imageSource(context: Context, uri: Uri): ImageDecoder.Source? {
         return if (uri.scheme == "file") {
