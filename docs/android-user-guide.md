@@ -79,7 +79,7 @@ The catalog stores file metadata and normalized visual embeddings in the app's p
 
 - A gallery refresh and a periodic background scan update metadata.
 - Visual embedding work runs in small resumable batches.
-- Photos are embedded directly. Videos use three sampled frames near the beginning, midpoint, and end. GIF indexing currently embeds only the first decoded frame, so visual search can miss content that appears later in an animation.
+- Photos are embedded directly. Videos use three sampled frames near the beginning, midpoint, and end. GIF indexing samples up to three frames using bounded offsets near the start of the animation (initial frame, about 100 ms, and about 250 ms), then averages and normalizes their embeddings. This is bounded sampling, not a scan of the entire animation; content appearing later may still be missed. If animated decoding is unavailable, My Media falls back to the first decodable frame.
 - Background embedding work waits until Android reports that the battery is not low.
 - Settings shows the media count, pending embeddings, completed embeddings, skipped items, last scan, and current batch progress.
 - **Index now** queues pending work.
