@@ -5,6 +5,11 @@ import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.graphics.Canvas
 import android.graphics.ImageDecoder
+import android.graphics.drawable.AnimatedImageDrawable
+import android.graphics.drawable.Drawable
+import android.os.Handler
+import android.os.Looper
+import android.os.SystemClock
 import android.media.MediaMetadataRetriever
 import android.net.Uri
 import android.util.Log
@@ -12,12 +17,17 @@ import com.legitbydefault.mymedia.EmbeddingVectorCodec
 import com.legitbydefault.mymedia.MediaItem
 import com.legitbydefault.mymedia.MediaKind
 import java.io.File
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicReference
 import kotlin.math.max
 import kotlin.math.roundToInt
 
 /** Extracts representative visual frames and pools them into one per-item embedding. */
 internal object MediaFrameEmbedding {
     private const val MAX_DECODED_SIDE = 1024
+    private const val MAX_GIF_FRAMES = 3
+    private const val MAX_GIF_SAMPLE_WINDOW_MS = 3_000L
 
     /** Takes ownership of a decoded frame and caps retained frame memory before preprocessing. */
     internal fun limitDecodedSize(bitmap: Bitmap): Bitmap {
@@ -61,36 +71,122 @@ internal object MediaFrameEmbedding {
      */
     internal fun decodeGifFrames(context: Context, uri: Uri): List<Bitmap> {
         return try {
-            // Animated GIFs must be decoded as Drawables; decodeBitmap rejects animated
-            // sources on Android. Do not start the animation: draw its initial frame
-            // into a bounded software bitmap for deterministic indexing.
-            val source = imageSource(context, uri) ?: return emptyList()
-            val drawable = ImageDecoder.decodeDrawable(source) { decoder, info, _ ->
-                val width = info.size.width
-                val height = info.size.height
-                val scale = minOf(1.0, MAX_DECODED_SIDE.toDouble() / max(width, height))
-                val targetWidth = (width * scale).roundToInt().coerceAtLeast(1)
-                val targetHeight = (height * scale).roundToInt().coerceAtLeast(1)
-                decoder.setTargetSize(targetWidth, targetHeight)
-                decoder.allocator = ImageDecoder.ALLOCATOR_SOFTWARE
-            }
-            val width = drawable.intrinsicWidth.coerceAtLeast(1)
-            val height = drawable.intrinsicHeight.coerceAtLeast(1)
-            val bitmap = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888)
-            try {
-                drawable.setBounds(0, 0, width, height)
-                drawable.draw(Canvas(bitmap))
-                listOf(bitmap)
-            } catch (error: Exception) {
-                bitmap.recycle()
-                throw error
+            decodeAnimatedGifFrames(context, uri).also { frames ->
+                if (frames.isEmpty()) Log.w(TAG, "Animated GIF decoder produced no frames")
             }
         } catch (error: SecurityException) {
             throw error
         } catch (error: Exception) {
-            Log.w(TAG, "ImageDecoder GIF frame extraction failed; trying bounded BitmapFactory fallback", error)
+            Log.w(TAG, "AnimatedImageDrawable sampling failed; trying bounded first-frame fallback", error)
             decodeGifWithBitmapFactory(context, uri)?.let(::listOf) ?: emptyList()
         }
+    }
+
+    /**
+     * Samples up to three frames from an animated GIF on the main looper. AnimatedImageDrawable
+     * advances through its Drawable.Callback scheduling contract; the worker waits off-main
+     * while the main looper draws bounded software bitmaps at representative animation offsets.
+     */
+    private fun decodeAnimatedGifFrames(context: Context, uri: Uri): List<Bitmap> {
+        if (Looper.myLooper() == Looper.getMainLooper()) {
+            throw IllegalStateException("GIF frame sampling must not block the main thread")
+        }
+        val handler = Handler(Looper.getMainLooper())
+        val completed = CountDownLatch(1)
+        val result = AtomicReference<List<Bitmap>>(emptyList())
+        val failure = AtomicReference<Exception?>(null)
+        handler.post {
+            val frames = mutableListOf<Bitmap>()
+            var animated: AnimatedImageDrawable? = null
+            var timeout: Runnable? = null
+            try {
+                val source = imageSource(context, uri)
+                    ?: throw IllegalArgumentException("GIF source is unavailable")
+                val decoded = ImageDecoder.decodeDrawable(source) { decoder, info, _ ->
+                    val width = info.size.width
+                    val height = info.size.height
+                    val scale = minOf(1.0, MAX_DECODED_SIDE.toDouble() / max(width, height))
+                    decoder.setTargetSize(
+                        (width * scale).roundToInt().coerceAtLeast(1),
+                        (height * scale).roundToInt().coerceAtLeast(1)
+                    )
+                    decoder.allocator = ImageDecoder.ALLOCATOR_SOFTWARE
+                }
+                animated = decoded as? AnimatedImageDrawable
+                    ?: throw IllegalArgumentException("GIF decoder did not return an animated drawable")
+                val drawable = animated!!
+                val width = drawable.intrinsicWidth.coerceAtLeast(1)
+                val height = drawable.intrinsicHeight.coerceAtLeast(1)
+                drawable.setBounds(0, 0, width, height)
+                drawable.callback = object : Drawable.Callback {
+                    override fun invalidateDrawable(who: Drawable) = Unit
+                    override fun scheduleDrawable(who: Drawable, what: Runnable, `when`: Long) {
+                        handler.postAtTime(what, `when`)
+                    }
+                    override fun unscheduleDrawable(who: Drawable, what: Runnable) {
+                        handler.removeCallbacks(what)
+                    }
+                }
+                fun captureFrame() {
+                    if (frames.size >= MAX_GIF_FRAMES) return
+                    val bitmap = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888)
+                    try {
+                        drawable.draw(Canvas(bitmap))
+                        frames += bitmap
+                    } catch (error: Exception) {
+                        bitmap.recycle()
+                        throw error
+                    }
+                }
+                captureFrame()
+                val animationWindowMs = drawable.duration.toLong()
+                    .coerceAtLeast(1L)
+                    .coerceAtMost(MAX_GIF_SAMPLE_WINDOW_MS)
+                val sampleTimes = listOf(
+                    (animationWindowMs / 2L).coerceAtLeast(1L),
+                    (animationWindowMs - 1L).coerceAtLeast(1L)
+                ).distinct()
+                drawable.start()
+                var remaining = sampleTimes.size
+                sampleTimes.forEach { sampleAt ->
+                    handler.postDelayed({
+                        try {
+                            captureFrame()
+                        } catch (error: Exception) {
+                            failure.compareAndSet(null, error)
+                        }
+                        remaining -= 1
+                        if (remaining == 0) {
+                            drawable.stop()
+                            drawable.callback = null
+                            result.set(frames.toList())
+                            completed.countDown()
+                        }
+                    }, sampleAt)
+                }
+                timeout = Runnable {
+                    drawable.stop()
+                    drawable.callback = null
+                    result.set(frames.toList())
+                    completed.countDown()
+                }.also { handler.postDelayed(it, MAX_GIF_SAMPLE_WINDOW_MS + 500L) }
+            } catch (error: Exception) {
+                animated?.stop()
+                animated?.callback = null
+                frames.forEach { if (!it.isRecycled) it.recycle() }
+                failure.set(error)
+                completed.countDown()
+            }
+        }
+        if (!completed.await(MAX_GIF_SAMPLE_WINDOW_MS + 2_000L, TimeUnit.MILLISECONDS)) {
+            throw IllegalStateException("Timed out while sampling animated GIF frames")
+        }
+        timeout?.let(handler::removeCallbacks)
+        failure.get()?.let { error ->
+            result.get().forEach { if (!it.isRecycled) it.recycle() }
+            throw error
+        }
+        return result.get()
     }
 
     /**
