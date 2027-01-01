@@ -99,11 +99,13 @@ internal object MediaFrameEmbedding {
      * files cannot allocate an unbounded bitmap during indexing.
      */
     private fun decodeGifWithBitmapFactory(context: Context, uri: Uri): Bitmap? {
-        fun open() = if (uri.scheme == "file") {
-            val path = uri.path ?: return null
-            File(path).inputStream()
-        } else {
-            context.contentResolver.openInputStream(uri)
+        fun open(): java.io.InputStream? {
+            return if (uri.scheme == "file") {
+                val path = uri.path ?: return null
+                File(path).inputStream()
+            } else {
+                context.contentResolver.openInputStream(uri)
+            }
         }
         return try {
             val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
