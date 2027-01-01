@@ -2,14 +2,13 @@ package com.legitbydefault.mymedia.semantic
 
 import android.content.Context
 import android.graphics.Bitmap
-import android.graphics.Canvas
 import android.graphics.ImageDecoder
-import android.graphics.Movie
 import android.media.MediaMetadataRetriever
 import android.net.Uri
 import com.legitbydefault.mymedia.EmbeddingVectorCodec
 import com.legitbydefault.mymedia.MediaItem
 import com.legitbydefault.mymedia.MediaKind
+import java.io.File
 import kotlin.math.max
 import kotlin.math.roundToInt
 
@@ -128,7 +127,14 @@ internal object MediaFrameEmbedding {
 
     private fun decodeBitmap(context: Context, uri: Uri): Bitmap? {
         return try {
-            val source = ImageDecoder.createSource(context.contentResolver, uri)
+            // ImageDecoder's ContentResolver source is for content/resource URIs. The
+            // instrumentation smoke test and app-owned cache files use file:// URIs.
+            val source = if (uri.scheme == "file") {
+                val path = uri.path ?: return null
+                ImageDecoder.createSource(File(path))
+            } else {
+                ImageDecoder.createSource(context.contentResolver, uri)
+            }
             ImageDecoder.decodeBitmap(source) { decoder, info, _ ->
                 val width = info.size.width
                 val height = info.size.height
