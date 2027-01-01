@@ -2,6 +2,7 @@ package com.legitbydefault.mymedia.semantic
 
 import android.content.Context
 import android.graphics.Bitmap
+import android.graphics.Canvas
 import android.graphics.ImageDecoder
 import android.media.MediaMetadataRetriever
 import android.net.Uri
@@ -57,8 +58,36 @@ internal object MediaFrameEmbedding {
      * process-wide native crash.
      */
     internal fun decodeGifFrames(context: Context, uri: Uri): List<Bitmap> {
-        val frame = decodeBitmap(context, uri) ?: return emptyList()
-        return listOf(frame)
+        return try {
+            // Animated GIFs must be decoded as Drawables; decodeBitmap rejects animated
+            // sources on Android. Do not start the animation: draw its initial frame
+            // into a bounded software bitmap for deterministic indexing.
+            val source = imageSource(context, uri) ?: return emptyList()
+            val drawable = ImageDecoder.decodeDrawable(source) { decoder, info, _ ->
+                val width = info.size.width
+                val height = info.size.height
+                val scale = minOf(1.0, MAX_DECODED_SIDE.toDouble() / max(width, height))
+                val targetWidth = (width * scale).roundToInt().coerceAtLeast(1)
+                val targetHeight = (height * scale).roundToInt().coerceAtLeast(1)
+                decoder.setTargetSize(targetWidth, targetHeight)
+                decoder.allocator = ImageDecoder.ALLOCATOR_SOFTWARE
+            }
+            val width = drawable.intrinsicWidth.coerceAtLeast(1)
+            val height = drawable.intrinsicHeight.coerceAtLeast(1)
+            val bitmap = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888)
+            try {
+                drawable.setBounds(0, 0, width, height)
+                drawable.draw(Canvas(bitmap))
+                listOf(bitmap)
+            } catch (error: Exception) {
+                bitmap.recycle()
+                throw error
+            }
+        } catch (error: SecurityException) {
+            throw error
+        } catch (_: Exception) {
+            emptyList()
+        }
     }
 
     private fun extractVideoFrames(context: Context, uri: Uri): List<Bitmap> {
@@ -125,16 +154,20 @@ internal object MediaFrameEmbedding {
         return EmbeddingVectorCodec.normalize(pooled)
     }
 
+    private fun imageSource(context: Context, uri: Uri): ImageDecoder.Source? {
+        return if (uri.scheme == "file") {
+            val path = uri.path ?: return null
+            ImageDecoder.createSource(File(path))
+        } else {
+            ImageDecoder.createSource(context.contentResolver, uri)
+        }
+    }
+
     private fun decodeBitmap(context: Context, uri: Uri): Bitmap? {
         return try {
             // ImageDecoder's ContentResolver source is for content/resource URIs. The
             // instrumentation smoke test and app-owned cache files use file:// URIs.
-            val source = if (uri.scheme == "file") {
-                val path = uri.path ?: return null
-                ImageDecoder.createSource(File(path))
-            } else {
-                ImageDecoder.createSource(context.contentResolver, uri)
-            }
+            val source = imageSource(context, uri) ?: return null
             ImageDecoder.decodeBitmap(source) { decoder, info, _ ->
                 val width = info.size.width
                 val height = info.size.height
