@@ -202,7 +202,8 @@ class MediaIndexDatabaseTest {
                     kind TEXT NOT NULL,
                     last_seen_generation INTEGER NOT NULL,
                     embedding BLOB,
-                    embedding_model TEXT
+                    embedding_model TEXT,
+                    embedding_status TEXT NOT NULL DEFAULT 'pending'
                 )
                 """.trimIndent()
             )
@@ -222,6 +223,7 @@ class MediaIndexDatabaseTest {
                 put("last_seen_generation", 400L)
                 put("embedding", legacyVector)
                 put("embedding_model", MODEL_KEY)
+                put("embedding_status", "ready")
             }
             legacy.insertOrThrow("media_index", null, row)
             legacy.version = 2
