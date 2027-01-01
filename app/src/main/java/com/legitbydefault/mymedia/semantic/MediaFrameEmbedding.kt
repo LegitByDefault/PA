@@ -95,10 +95,10 @@ internal object MediaFrameEmbedding {
         val completed = CountDownLatch(1)
         val result = AtomicReference<List<Bitmap>>(emptyList())
         val failure = AtomicReference<Exception?>(null)
+        val timeoutReference = AtomicReference<Runnable?>(null)
         handler.post {
             val frames = mutableListOf<Bitmap>()
             var animated: AnimatedImageDrawable? = null
-            var timeout: Runnable? = null
             try {
                 val source = imageSource(context, uri)
                     ?: throw IllegalArgumentException("GIF source is unavailable")
@@ -164,12 +164,14 @@ internal object MediaFrameEmbedding {
                         }
                     }, sampleAt)
                 }
-                timeout = Runnable {
+                val timeout = Runnable {
                     drawable.stop()
                     drawable.callback = null
                     result.set(frames.toList())
                     completed.countDown()
-                }.also { handler.postDelayed(it, MAX_GIF_SAMPLE_WINDOW_MS + 500L) }
+                }
+                timeoutReference.set(timeout)
+                handler.postDelayed(timeout, MAX_GIF_SAMPLE_WINDOW_MS + 500L)
             } catch (error: Exception) {
                 animated?.stop()
                 animated?.callback = null
@@ -181,7 +183,7 @@ internal object MediaFrameEmbedding {
         if (!completed.await(MAX_GIF_SAMPLE_WINDOW_MS + 2_000L, TimeUnit.MILLISECONDS)) {
             throw IllegalStateException("Timed out while sampling animated GIF frames")
         }
-        timeout?.let(handler::removeCallbacks)
+        timeoutReference.get()?.let(handler::removeCallbacks)
         failure.get()?.let { error ->
             result.get().forEach { if (!it.isRecycled) it.recycle() }
             throw error
