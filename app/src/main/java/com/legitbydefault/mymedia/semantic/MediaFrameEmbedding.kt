@@ -139,13 +139,11 @@ internal object MediaFrameEmbedding {
                     }
                 }
                 captureFrame()
-                val animationWindowMs = drawable.duration.toLong()
-                    .coerceAtLeast(1L)
-                    .coerceAtMost(MAX_GIF_SAMPLE_WINDOW_MS)
-                val sampleTimes = listOf(
-                    (animationWindowMs / 2L).coerceAtLeast(1L),
-                    (animationWindowMs - 1L).coerceAtLeast(1L)
-                ).distinct()
+                // AnimatedImageDrawable exposes no total-duration property. Use fixed,
+                // bounded offsets so frame sampling works across Android API levels and
+                // looping/non-looping GIFs without parsing container metadata ourselves.
+                val sampleTimes = listOf(100L, 250L)
+                    .filter { it <= MAX_GIF_SAMPLE_WINDOW_MS }
                 drawable.start()
                 var remaining = sampleTimes.size
                 sampleTimes.forEach { sampleAt ->
