@@ -158,6 +158,9 @@ private fun MyMediaApp() {
         visualSearchRequestToken += 1
         visualResults = null
         visualSearchError = null
+        // A query change invalidates the previous request immediately, so the
+        // Search action is available while that stale encoder call winds down.
+        isVisualSearching = false
     }
     var openedMedia by remember { mutableStateOf<MediaItem?>(null) }
     var showDeleteConfirmation by remember { mutableStateOf(false) }
@@ -212,7 +215,7 @@ private fun MyMediaApp() {
 
     fun runVisualSearch() {
         val searchText = query.trim()
-        if (searchText.isBlank() || isVisualSearching) return
+        if (searchText.isBlank()) return
         visualSearchRequestToken += 1
         val requestToken = visualSearchRequestToken
         visualResults = null
@@ -236,7 +239,9 @@ private fun MyMediaApp() {
                     visualSearchError = error.localizedMessage ?: "Visual search failed."
                 }
             } finally {
-                isVisualSearching = false
+                if (requestToken == visualSearchRequestToken) {
+                    isVisualSearching = false
+                }
             }
         }
     }
