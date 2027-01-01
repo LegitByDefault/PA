@@ -17,7 +17,7 @@ data class MediaIndexStats(
 data class MediaIndexHit(val item: MediaItem, val score: Float)
 
 class MediaIndexDatabase(context: Context) :
-    SQLiteOpenHelper(context.applicationContext, "my_media_index.db", null, 2) {
+    SQLiteOpenHelper(context.applicationContext, "my_media_index.db", null, 3) {
 
     override fun onCreate(db: SQLiteDatabase) {
         db.execSQL(
@@ -42,6 +42,8 @@ class MediaIndexDatabase(context: Context) :
             """.trimIndent()
         )
         db.execSQL("CREATE TABLE index_meta (key TEXT PRIMARY KEY NOT NULL, value TEXT NOT NULL)")
+        db.execSQL("CREATE INDEX idx_media_index_embedding_lookup ON media_index(embedding_status, embedding_model, date_added DESC)")
+        db.execSQL("CREATE INDEX idx_media_index_generation ON media_index(last_seen_generation)")
     }
 
     override fun onUpgrade(db: SQLiteDatabase, oldVersion: Int, newVersion: Int) {
@@ -56,6 +58,10 @@ class MediaIndexDatabase(context: Context) :
                 END
                 """.trimIndent()
             )
+        }
+        if (oldVersion < 3) {
+            db.execSQL("CREATE INDEX IF NOT EXISTS idx_media_index_embedding_lookup ON media_index(embedding_status, embedding_model, date_added DESC)")
+            db.execSQL("CREATE INDEX IF NOT EXISTS idx_media_index_generation ON media_index(last_seen_generation)")
         }
     }
 
