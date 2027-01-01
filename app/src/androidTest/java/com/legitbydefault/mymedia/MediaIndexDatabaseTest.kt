@@ -1,6 +1,8 @@
 package com.legitbydefault.mymedia
 
 import android.net.Uri
+import android.os.SystemClock
+import android.util.Log
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import org.junit.Assert.assertEquals
@@ -204,6 +206,54 @@ class MediaIndexDatabaseTest {
             assertEquals(2, hits.size)
             assertEquals(closest.uri, hits.first().item.uri)
             assertTrue(hits.first().score > hits.last().score)
+        } finally {
+            database.close()
+            context.deleteDatabase(DATABASE_NAME)
+        }
+    }
+
+    @Test
+    fun recordsLocalIndexingAndSearchLatencyForOneThousandItems() {
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        context.deleteDatabase(DATABASE_NAME)
+        val database = MediaIndexDatabase(context)
+        val items = (0 until 1_000).map { index ->
+            MediaItem(
+                id = 10_000L + index,
+                uri = Uri.parse("content://media/external/images/media/${10_000L + index}"),
+                name = "benchmark-$index.jpg",
+                mimeType = "image/jpeg",
+                dateAdded = index.toLong(),
+                bucketId = "benchmark",
+                bucketName = "Benchmark",
+                relativePath = "DCIM/Benchmark/",
+                kind = MediaKind.PHOTO,
+                dateModified = 200L,
+                sizeBytes = 300L
+            )
+        }
+        try {
+            val syncStarted = SystemClock.elapsedRealtimeNanos()
+            assertTrue(database.sync(items, removeMissing = false, scanStartedAt = 9_000L))
+            val syncMs = (SystemClock.elapsedRealtimeNanos() - syncStarted) / 1_000_000.0
+
+            val embeddingStarted = SystemClock.elapsedRealtimeNanos()
+            items.forEachIndexed { index, item ->
+                val vector = if (index % 2 == 0) floatArrayOf(1f, 0f, 0f) else floatArrayOf(0f, 1f, 0f)
+                assertTrue(database.storeEmbedding(item.uri.toString(), item.dateModified, item.sizeBytes, MODEL_KEY, vector))
+            }
+            val embeddingStoreMs = (SystemClock.elapsedRealtimeNanos() - embeddingStarted) / 1_000_000.0
+
+            val searchStarted = SystemClock.elapsedRealtimeNanos()
+            val hits = database.searchEmbeddings(floatArrayOf(1f, 0f, 0f), MODEL_KEY, limit = 100)
+            val searchMs = (SystemClock.elapsedRealtimeNanos() - searchStarted) / 1_000_000.0
+            assertEquals(100, hits.size)
+            assertEquals(1_000, database.stats().indexedEmbeddingCount)
+            Log.i(
+                "MyMediaIndexPerf",
+                "items=1000 metadataSyncMs=$syncMs embeddingStoreMs=$embeddingStoreMs " +
+                    "embeddingStoreItemsPerSecond=${1_000_000.0 / embeddingStoreMs} top100SearchMs=$searchMs"
+            )
         } finally {
             database.close()
             context.deleteDatabase(DATABASE_NAME)
