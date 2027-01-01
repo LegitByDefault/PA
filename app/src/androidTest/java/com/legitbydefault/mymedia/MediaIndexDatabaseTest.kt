@@ -88,6 +88,91 @@ class MediaIndexDatabaseTest {
     }
 
     @Test
+    fun pendingEmbeddingsSurviveDatabaseReopenAndResumeAfterInterruption() {
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        context.deleteDatabase(DATABASE_NAME)
+        val completed = MediaItem(
+            id = 7010L,
+            uri = Uri.parse("content://media/external/images/media/7010"),
+            name = "completed.jpg",
+            mimeType = "image/jpeg",
+            dateAdded = 100L,
+            bucketId = null,
+            bucketName = null,
+            relativePath = null,
+            kind = MediaKind.PHOTO,
+            dateModified = 200L,
+            sizeBytes = 300L
+        )
+        val interrupted = completed.copy(
+            id = 7011L,
+            uri = Uri.parse("content://media/external/images/media/7011"),
+            name = "pending.jpg"
+        )
+
+        val beforeInterruption = MediaIndexDatabase(context)
+        try {
+            assertTrue(
+                beforeInterruption.sync(
+                    listOf(completed, interrupted),
+                    removeMissing = false,
+                    scanStartedAt = 4_000L
+                )
+            )
+            // Simulate a worker stopping after one item in its batch.
+            assertTrue(
+                beforeInterruption.storeEmbedding(
+                    completed.uri.toString(),
+                    completed.dateModified,
+                    completed.sizeBytes,
+                    MODEL_KEY,
+                    floatArrayOf(1f, 0f, 0f)
+                )
+            )
+        } finally {
+            beforeInterruption.close()
+        }
+
+        val afterRestart = MediaIndexDatabase(context)
+        try {
+            val stats = afterRestart.stats()
+            assertEquals(2, stats.mediaCount)
+            assertEquals(1, stats.indexedEmbeddingCount)
+            assertEquals(1, stats.awaitingEmbeddingCount)
+            assertEquals(
+                completed.uri,
+                afterRestart.searchEmbeddings(floatArrayOf(1f, 0f, 0f), MODEL_KEY).single().item.uri
+            )
+            assertEquals(
+                interrupted.uri,
+                afterRestart.pendingEmbeddingItems(MODEL_KEY).single().uri
+            )
+            assertTrue(
+                afterRestart.storeEmbedding(
+                    interrupted.uri.toString(),
+                    interrupted.dateModified,
+                    interrupted.sizeBytes,
+                    MODEL_KEY,
+                    floatArrayOf(0f, 1f, 0f)
+                )
+            )
+        } finally {
+            afterRestart.close()
+        }
+
+        val afterResume = MediaIndexDatabase(context)
+        try {
+            val stats = afterResume.stats()
+            assertEquals(2, stats.mediaCount)
+            assertEquals(2, stats.indexedEmbeddingCount)
+            assertEquals(0, stats.awaitingEmbeddingCount)
+        } finally {
+            afterResume.close()
+            context.deleteDatabase(DATABASE_NAME)
+        }
+    }
+
+    @Test
     fun searchRanksTheClosestEmbeddingFirst() {
         val context = InstrumentationRegistry.getInstrumentation().targetContext
         context.deleteDatabase(DATABASE_NAME)
