@@ -1,5 +1,7 @@
 package com.legitbydefault.mymedia
 
+import android.content.ContentValues
+import android.database.sqlite.SQLiteDatabase
 import android.net.Uri
 import android.os.SystemClock
 import android.util.Log
@@ -170,6 +172,93 @@ class MediaIndexDatabaseTest {
             assertEquals(0, stats.awaitingEmbeddingCount)
         } finally {
             afterResume.close()
+            context.deleteDatabase(DATABASE_NAME)
+        }
+    }
+
+    @Test
+    fun upgradesVersionTwoDatabaseWithoutLosingExistingEmbeddings() {
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        context.deleteDatabase(DATABASE_NAME)
+        val legacyFile = context.getDatabasePath(DATABASE_NAME)
+        legacyFile.parentFile?.mkdirs()
+        val legacy = SQLiteDatabase.openOrCreateDatabase(legacyFile, null)
+        val legacyUri = "content://media/external/images/media/7020"
+        val legacyVector = EmbeddingVectorCodec.encode(floatArrayOf(1f, 0f, 0f))
+        try {
+            legacy.execSQL(
+                """
+                CREATE TABLE media_index (
+                    uri TEXT PRIMARY KEY NOT NULL,
+                    media_id INTEGER NOT NULL,
+                    display_name TEXT NOT NULL,
+                    mime_type TEXT NOT NULL,
+                    date_added INTEGER NOT NULL,
+                    date_modified INTEGER NOT NULL,
+                    size_bytes INTEGER NOT NULL,
+                    bucket_id TEXT,
+                    bucket_name TEXT,
+                    relative_path TEXT,
+                    kind TEXT NOT NULL,
+                    last_seen_generation INTEGER NOT NULL,
+                    embedding BLOB,
+                    embedding_model TEXT
+                )
+                """.trimIndent()
+            )
+            legacy.execSQL("CREATE TABLE index_meta (key TEXT PRIMARY KEY NOT NULL, value TEXT NOT NULL)")
+            val row = ContentValues().apply {
+                put("uri", legacyUri)
+                put("media_id", 7020L)
+                put("display_name", "legacy-photo.jpg")
+                put("mime_type", "image/jpeg")
+                put("date_added", 100L)
+                put("date_modified", 200L)
+                put("size_bytes", 300L)
+                put("bucket_id", "camera")
+                put("bucket_name", "Camera")
+                put("relative_path", "DCIM/Camera/")
+                put("kind", MediaKind.PHOTO.name)
+                put("last_seen_generation", 400L)
+                put("embedding", legacyVector)
+                put("embedding_model", MODEL_KEY)
+            }
+            legacy.insertOrThrow("media_index", null, row)
+            legacy.version = 2
+        } finally {
+            legacy.close()
+        }
+
+        val upgraded = MediaIndexDatabase(context)
+        try {
+            val db = upgraded.readableDatabase
+            assertEquals(3, db.version)
+            db.query(
+                "media_index",
+                arrayOf("display_name", "embedding_status", "embedding", "embedding_model"),
+                "uri = ?",
+                arrayOf(legacyUri),
+                null,
+                null,
+                null
+            ).use { cursor ->
+                assertTrue(cursor.moveToFirst())
+                assertEquals("legacy-photo.jpg", cursor.getString(0))
+                assertEquals("ready", cursor.getString(1))
+                assertTrue(cursor.getBlob(2).isNotEmpty())
+                assertEquals(MODEL_KEY, cursor.getString(3))
+            }
+            val indexes = db.rawQuery(
+                "SELECT name FROM sqlite_master WHERE type = 'index' AND tbl_name = 'media_index'",
+                null
+            ).use { cursor ->
+                buildSet { while (cursor.moveToNext()) add(cursor.getString(0)) }
+            }
+            assertTrue(indexes.contains("idx_media_index_embedding_lookup"))
+            assertTrue(indexes.contains("idx_media_index_generation"))
+            assertEquals(1, upgraded.stats().indexedEmbeddingCount)
+        } finally {
+            upgraded.close()
             context.deleteDatabase(DATABASE_NAME)
         }
     }
