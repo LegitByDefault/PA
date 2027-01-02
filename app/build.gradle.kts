@@ -10,10 +10,11 @@ android {
 
     // GitHub Actions run numbers provide monotonically increasing update versions.
     // Local builds use 2 so they can update the original 0.1.0 development install.
-    val appBuildNumber = System.getenv("GITHUB_RUN_NUMBER")
-        ?.toIntOrNull()
-        ?.coerceAtLeast(2)
-        ?: 2
+    val appBuildNumber = (
+        System.getenv("MYMEDIA_VERSION_CODE")?.toIntOrNull()
+            ?: System.getenv("GITHUB_RUN_NUMBER")?.toIntOrNull()
+            ?: 2
+        ).coerceAtLeast(2)
 
     defaultConfig {
         applicationId = "com.legitbydefault.mymedia"
