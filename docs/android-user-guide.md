@@ -77,12 +77,13 @@ Rename and delete use Android's media write/delete authorization where required.
 
 The catalog stores file metadata and normalized visual embeddings in the app's private SQLite database.
 
-- A gallery refresh and a periodic background scan update metadata.
+- After the initial full catalog build, app-open refreshes and the 12-hour background check use MediaStore generation checkpoints on Android 11+ devices with a single external media volume. They query only new or modified rows and keep the existing catalog available while the refresh runs. Android 10 and devices with multiple external volumes use a full-scan fallback.
+- A weekly background full reconciliation removes records for files deleted since the last reconciliation. Android's generation API does not provide a deletion feed, so deletions are reconciled separately rather than forcing a full scan every time the app opens.
+- **Index now** forces a full library reconciliation, then queues missing or changed visual embeddings. Use it as a manual recovery/rebuild action, not as the routine refresh.
 - Visual embedding work runs in small resumable batches.
 - Photos are embedded directly. Videos use three sampled frames near the beginning, midpoint, and end. GIF indexing samples up to three frames using bounded offsets near the start of the animation (initial frame, about 100 ms, and about 250 ms), then averages and normalizes their embeddings. This is bounded sampling, not a scan of the entire animation; content appearing later may still be missed. If animated decoding is unavailable, My Media falls back to the first decodable frame.
 - Background embedding work waits until Android reports that the battery is not low.
 - Settings shows the media count, pending embeddings, completed embeddings, skipped items, last scan, and current batch progress.
-- **Index now** queues pending work.
 - **Retry skipped items** queues files that previously could not be decoded.
 
 The catalog only removes missing records after a complete scan with full library access. With selected-media access, unseen records are retained because Android may simply be hiding them from the app.
