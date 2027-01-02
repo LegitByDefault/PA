@@ -8,7 +8,7 @@ android {
     namespace = "com.legitbydefault.mymedia"
     compileSdk = 35
 
-    // GitHub Actions run numbers provide monotonically increasing update versions.
+    // CI supplies a commit-count version shared by debug and signed-release workflows.
     // Local builds use 2 so they can update the original 0.1.0 development install.
     val appBuildNumber = (
         System.getenv("MYMEDIA_VERSION_CODE")?.toIntOrNull()
