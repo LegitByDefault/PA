@@ -261,16 +261,29 @@ private fun MyMediaApp() {
                     )
                 } else {
                     runCatching {
-                        val scan = MediaStoreRepository(context).scanMedia()
+                        val repository = MediaStoreRepository(context)
                         val fullAccess = hasFullMediaAccess(context)
                         val database = MediaIndexDatabase(context)
-                        val stats = try {
+                        val scan: MediaScanResult
+                        val stats: MediaIndexStats
+                        val visibleItems: List<MediaItem>
+                        try {
+                            val checkpoint = if (fullAccess) database.mediaStoreCheckpoint() else null
+                            scan = if (checkpoint != null && Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+                                repository.scanMediaSince(checkpoint.generation, checkpoint.volumeVersion)
+                            } else {
+                                repository.scanMedia()
+                            }
                             database.sync(
                                 scan.items,
-                                removeMissing = scan.complete && fullAccess,
-                                scanStartedAt = scan.scanStartedAt
+                                removeMissing = scan.complete && fullAccess && !scan.incremental,
+                                scanStartedAt = scan.scanStartedAt,
+                                checkpoint = if (scan.complete && fullAccess && scan.generation > 0L) {
+                                    MediaStoreCheckpoint(scan.generation, scan.volumeVersion)
+                                } else null
                             )
-                            database.stats()
+                            stats = database.stats()
+                            visibleItems = if (scan.incremental && scan.complete) database.allMedia() else scan.items
                         } finally {
                             database.close()
                         }
@@ -281,7 +294,7 @@ private fun MyMediaApp() {
                             hasFullAccess = fullAccess
                         )
                         Triple(
-                            if (replaceVisibleMedia) scan.items else null,
+                            if (replaceVisibleMedia) visibleItems else null,
                             stats,
                             if (scan.complete) null else
                                 "Android could not read every media collection. The list shows only items currently returned by Android; retry the refresh."
