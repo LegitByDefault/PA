@@ -246,7 +246,7 @@ private fun MyMediaApp() {
         }
     }
 
-    fun refresh() {
+    fun refresh(forceFullScan: Boolean = false) {
         mediaRefreshToken += 1
         val requestToken = mediaRefreshToken
         scope.launch {
@@ -269,7 +269,7 @@ private fun MyMediaApp() {
                         val visibleItems: List<MediaItem>
                         try {
                             val checkpoint = if (fullAccess) database.mediaStoreCheckpoint() else null
-                            scan = if (checkpoint != null && Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+                            scan = if (!forceFullScan && checkpoint != null && Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
                                 repository.scanMediaSince(checkpoint.generation, checkpoint.volumeVersion)
                             } else {
                                 repository.scanMedia()
@@ -280,7 +280,8 @@ private fun MyMediaApp() {
                                 scanStartedAt = scan.scanStartedAt,
                                 checkpoint = if (scan.complete && fullAccess && scan.generation > 0L) {
                                     MediaStoreCheckpoint(scan.generation, scan.volumeVersion)
-                                } else null
+                                } else null,
+                                fullReconciliation = scan.complete && fullAccess && !scan.incremental
                             )
                             stats = database.stats()
                             visibleItems = if (scan.incremental && scan.complete) database.allMedia() else scan.items
@@ -538,7 +539,7 @@ private fun MyMediaApp() {
                 },
                 onChooseDestination = { destinationFolderPicker.launch(destinationTreeUri?.let(Uri::parse)) },
                 localIndexStats = localIndexStats,
-                onIndexNow = { refresh() },
+                onIndexNow = { refresh(forceFullScan = true) },
                 onRetryFailed = { retryFailedEmbeddings() },
                 onRefreshStats = { refreshIndexStats() },
                 onClearDestination = {
@@ -1231,7 +1232,7 @@ private fun HelpPage(onBack: () -> Unit) {
         Text("Pictures shows the media list. Albums groups items using Android's folder/album metadata. Folders lets you move through folders that contain indexed media. This is not an unrestricted file manager and empty folders are not currently listed.", color = Paper)
         Spacer(Modifier.height(16.dp))
         Text("SEARCH AND FILTERS", color = Accent, style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold)
-        Text("Filename mode searches names. Visual mode compares your description against locally indexed photos, three sampled video frames (near the beginning, middle, and end), and up to three GIF frames (the initial frame and bounded samples near 100 ms and 250 ms). GIF sampling does not cover the entire animation, so content appearing later may still be missed. If animated decoding is unavailable, the first decodable frame is used. Results are ranked by similarity and may miss small objects or complex relationships. The first visual search may take longer while the bundled model is loaded. Tap Index now in Settings to rescan the device library and queue visual embeddings; a background scan also runs about every 12 hours. Embedding work runs in small batches when battery is not low. Files the decoder cannot process are skipped; Settings lets you retry them. When Android grants access to selected media only, the catalog does not delete unseen records.", color = Paper)
+        Text("Filename mode searches names. Visual mode compares your description against locally indexed photos, three sampled video frames (near the beginning, middle, and end), and up to three GIF frames (the initial frame and bounded samples near 100 ms and 250 ms). GIF sampling does not cover the entire animation, so content appearing later may still be missed. If animated decoding is unavailable, the first decodable frame is used. Results are ranked by similarity and may miss small objects or complex relationships. The first visual search may take longer while the bundled model is loaded. Tap Index now in Settings to perform a full library reconciliation and queue missing visual embeddings. Routine app-open refreshes and the 12-hour background check use MediaStore generation checkpoints on Android 11+ when the device has one external media volume. A full background reconciliation runs weekly to remove records for deleted files. Android 10 and devices with multiple external volumes use the safe full-scan fallback. Embedding work runs in small batches when battery is not low. Files the decoder cannot process are skipped; Settings lets you retry them. When Android grants access to selected media only, the catalog does not delete unseen records.", color = Paper)
         Spacer(Modifier.height(16.dp))
         Text("VIEW, SHARE, AND FAVORITES", color = Accent, style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold)
         Text("Tap an item to open it. Tap the star at the top-right of any thumbnail to add or remove it from Favorites; a filled gold star means it is saved. The same star control is available in the full-screen viewer. Favorites are stored on this device and can be shown with the Favorites filter. Photos display in the viewer; videos and GIFs play in the app. Use Share to send the original file through Android's Sharesheet. Available destinations depend on apps installed on your device.", color = Paper)

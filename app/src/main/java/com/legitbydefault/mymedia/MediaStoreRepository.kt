@@ -22,14 +22,21 @@ class MediaStoreRepository(private val context: Context) {
 
     /** Query only rows added or modified since the last committed MediaStore generation. */
     fun scanMediaSince(generation: Long, expectedVersion: String?): MediaScanResult {
-        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.R || generation <= 0L) return scanMedia()
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.R || generation <= 0L || !hasSingleExternalVolume()) return scanMedia()
         val currentVersion = currentVolumeVersion()
         if (expectedVersion.isNullOrBlank() || currentVersion == null || currentVersion != expectedVersion) return scanMedia()
         return scanMediaInternal(generation)
     }
 
-    fun currentVolumeVersion(): String? = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-        runCatching { MediaStore.getVersion(context, MediaStore.VOLUME_EXTERNAL) }.getOrNull()
+    private fun hasSingleExternalVolume(): Boolean = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+        runCatching {
+            val volumes = MediaStore.getExternalVolumeNames(context)
+            volumes.size == 1 && volumes.contains(MediaStore.VOLUME_EXTERNAL_PRIMARY)
+        }.getOrDefault(false)
+    } else false
+
+    fun currentVolumeVersion(): String? = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q && hasSingleExternalVolume()) {
+        runCatching { MediaStore.getVersion(context) }.getOrNull()
     } else null
 
     private fun scanMediaInternal(sinceGeneration: Long?): MediaScanResult {
@@ -113,8 +120,8 @@ class MediaStoreRepository(private val context: Context) {
                 }
             }
         }
-        val generation = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
-            runCatching { MediaStore.getGeneration(context, MediaStore.VOLUME_EXTERNAL) }.getOrDefault(0L)
+        val generation = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R && hasSingleExternalVolume()) {
+            runCatching { MediaStore.getGeneration(context, MediaStore.VOLUME_EXTERNAL_PRIMARY) }.getOrDefault(0L)
         } else 0L
         val version = currentVolumeVersion()
         if (sinceGeneration != null && versionAtStart != version) complete = false

@@ -33,7 +33,13 @@ class MediaIndexWorker(
                 val database = MediaIndexDatabase(applicationContext)
                 try {
                     val checkpoint = if (fullAccess) database.mediaStoreCheckpoint() else null
-                    val scan = if (checkpoint != null && Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+                    val lastFullScan = database.lastFullReconciliationAt()
+                    val fullScanDue = fullAccess && (
+                        checkpoint == null ||
+                            lastFullScan <= 0L ||
+                            System.currentTimeMillis() - lastFullScan >= FULL_RECONCILIATION_INTERVAL_MS
+                        )
+                    val scan = if (!fullScanDue && checkpoint != null && Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
                         repository.scanMediaSince(checkpoint.generation, checkpoint.volumeVersion)
                     } else {
                         repository.scanMedia()
@@ -44,7 +50,8 @@ class MediaIndexWorker(
                         scanStartedAt = scan.scanStartedAt,
                         checkpoint = if (scan.complete && fullAccess && scan.generation > 0L) {
                             MediaStoreCheckpoint(scan.generation, scan.volumeVersion)
-                        } else null
+                        } else null,
+                        fullReconciliation = scan.complete && fullAccess && !scan.incremental
                     )
                 } finally {
                     database.close()
@@ -57,6 +64,10 @@ class MediaIndexWorker(
         } catch (_: Exception) {
             Result.retry()
         }
+    }
+
+    companion object {
+        private const val FULL_RECONCILIATION_INTERVAL_MS = 7L * 24L * 60L * 60L * 1000L
     }
 }
 

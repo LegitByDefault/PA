@@ -71,7 +71,8 @@ class MediaIndexDatabase(context: Context) :
         items: List<MediaItem>,
         removeMissing: Boolean,
         scanStartedAt: Long,
-        checkpoint: MediaStoreCheckpoint? = null
+        checkpoint: MediaStoreCheckpoint? = null,
+        fullReconciliation: Boolean = false
     ): Boolean {
         val db = writableDatabase
         val generation = scanStartedAt
@@ -150,6 +151,13 @@ class MediaIndexDatabase(context: Context) :
                 put("value", scanStartedAt.toString())
             }
             db.insertWithOnConflict("index_meta", null, scanMeta, SQLiteDatabase.CONFLICT_REPLACE)
+            if (fullReconciliation) {
+                val fullScanMeta = ContentValues().apply {
+                    put("key", "last_full_reconciliation_at")
+                    put("value", scanStartedAt.toString())
+                }
+                db.insertWithOnConflict("index_meta", null, fullScanMeta, SQLiteDatabase.CONFLICT_REPLACE)
+            }
             if (checkpoint != null) {
                 val generationMeta = ContentValues().apply {
                     put("key", "media_store_generation")
@@ -331,6 +339,15 @@ class MediaIndexDatabase(context: Context) :
             }
         }
         return bestHits.toList().sortedByDescending { it.score }
+    }
+
+    fun lastFullReconciliationAt(): Long {
+        return readableDatabase.query(
+            "index_meta", arrayOf("value"), "key = ?",
+            arrayOf("last_full_reconciliation_at"), null, null, null
+        ).use { cursor ->
+            if (cursor.moveToFirst()) cursor.getString(0).toLongOrNull() ?: 0L else 0L
+        }
     }
 
     fun allMedia(): List<MediaItem> {

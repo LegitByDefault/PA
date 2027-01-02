@@ -44,10 +44,12 @@ class MediaIndexDatabaseTest {
                     listOf(first, second),
                     removeMissing = true,
                     scanStartedAt = 10_000L,
-                    checkpoint = MediaStoreCheckpoint(40L, "store-v1")
+                    checkpoint = MediaStoreCheckpoint(40L, "store-v1"),
+                    fullReconciliation = true
                 )
             )
             assertEquals(MediaStoreCheckpoint(40L, "store-v1"), database.mediaStoreCheckpoint())
+            assertEquals(10_000L, database.lastFullReconciliationAt())
             assertTrue(
                 database.sync(
                     listOf(first.copy(name = "first-renamed.jpg", dateModified = 201L)),
@@ -62,6 +64,7 @@ class MediaIndexDatabaseTest {
                 database.allMedia().map { it.name }.toSet()
             )
             assertEquals(MediaStoreCheckpoint(55L, "store-v1"), database.mediaStoreCheckpoint())
+            assertEquals(10_000L, database.lastFullReconciliationAt())
         } finally {
             database.close()
             context.deleteDatabase(DATABASE_NAME)
