@@ -21,13 +21,20 @@ class MediaStoreRepository(private val context: Context) {
     fun scanMedia(): MediaScanResult = scanMediaInternal(null)
 
     /** Query only rows added or modified since the last committed MediaStore generation. */
-    fun scanMediaSince(generation: Long): MediaScanResult {
+    fun scanMediaSince(generation: Long, expectedVersion: String?): MediaScanResult {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.R || generation <= 0L) return scanMedia()
+        val currentVersion = currentVolumeVersion()
+        if (expectedVersion.isNullOrBlank() || currentVersion == null || currentVersion != expectedVersion) return scanMedia()
         return scanMediaInternal(generation)
     }
 
+    fun currentVolumeVersion(): String? = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+        runCatching { MediaStore.getVersion(context, MediaStore.VOLUME_EXTERNAL) }.getOrNull()
+    } else null
+
     private fun scanMediaInternal(sinceGeneration: Long?): MediaScanResult {
         val scanStartedAt = System.currentTimeMillis()
+        val versionAtStart = currentVolumeVersion()
         val resolver = context.contentResolver
         val results = mutableListOf<MediaItem>()
         var complete = true
@@ -109,9 +116,8 @@ class MediaStoreRepository(private val context: Context) {
         val generation = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
             runCatching { MediaStore.getGeneration(context, MediaStore.VOLUME_EXTERNAL) }.getOrDefault(0L)
         } else 0L
-        val version = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-            runCatching { MediaStore.getVersion(context, MediaStore.VOLUME_EXTERNAL) }.getOrNull()
-        } else null
+        val version = currentVolumeVersion()
+        if (sinceGeneration != null && versionAtStart != version) complete = false
         return MediaScanResult(
             results.sortedByDescending { it.dateAdded },
             complete,
