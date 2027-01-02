@@ -333,6 +333,35 @@ class MediaIndexDatabase(context: Context) :
         return bestHits.toList().sortedByDescending { it.score }
     }
 
+    fun allMedia(): List<MediaItem> {
+        val columns = arrayOf(
+            "media_id", "uri", "display_name", "mime_type", "date_added",
+            "bucket_id", "bucket_name", "relative_path", "kind", "date_modified", "size_bytes"
+        )
+        return readableDatabase.query(
+            "media_index", columns, null, null, null, null, "date_added DESC"
+        ).use { cursor ->
+            buildList {
+                while (cursor.moveToNext()) {
+                    val kind = runCatching { MediaKind.valueOf(cursor.getString(8)) }.getOrNull() ?: continue
+                    add(MediaItem(
+                        id = cursor.getLong(0),
+                        uri = Uri.parse(cursor.getString(1)),
+                        name = cursor.getString(2),
+                        mimeType = cursor.getString(3),
+                        dateAdded = cursor.getLong(4),
+                        bucketId = cursor.getString(5),
+                        bucketName = cursor.getString(6),
+                        relativePath = cursor.getString(7),
+                        kind = kind,
+                        dateModified = cursor.getLong(9),
+                        sizeBytes = cursor.getLong(10)
+                    ))
+                }
+            }
+        }
+    }
+
     fun stats(): MediaIndexStats {
         val db = readableDatabase
         fun countWhere(where: String): Int = db.rawQuery(
