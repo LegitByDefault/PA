@@ -2,33 +2,49 @@ package com.legitbydefault.mymedia
 
 import android.content.ContentUris
 import android.content.Context
+import android.os.Build
 import android.provider.MediaStore
 
 data class MediaScanResult(
     val items: List<MediaItem>,
     val complete: Boolean,
-    val scanStartedAt: Long
+    val scanStartedAt: Long,
+    val generation: Long = 0L,
+    val volumeVersion: String? = null,
+    val incremental: Boolean = false
 )
 
 class MediaStoreRepository(private val context: Context) {
     fun loadMedia(): List<MediaItem> = scanMedia().items
 
-    fun scanMedia(): MediaScanResult {
+    /** Full reconciliation for first indexing, explicit rebuilds, and recovery. */
+    fun scanMedia(): MediaScanResult = scanMediaInternal(null)
+
+    /** Query only rows added or modified since the last committed MediaStore generation. */
+    fun scanMediaSince(generation: Long): MediaScanResult {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.R || generation <= 0L) return scanMedia()
+        return scanMediaInternal(generation)
+    }
+
+    private fun scanMediaInternal(sinceGeneration: Long?): MediaScanResult {
         val scanStartedAt = System.currentTimeMillis()
         val resolver = context.contentResolver
         val results = mutableListOf<MediaItem>()
         var complete = true
-        val projection = arrayOf(
-            MediaStore.MediaColumns._ID,
-            MediaStore.MediaColumns.DISPLAY_NAME,
-            MediaStore.MediaColumns.MIME_TYPE,
-            MediaStore.MediaColumns.DATE_ADDED,
-            MediaStore.MediaColumns.DATE_MODIFIED,
-            MediaStore.MediaColumns.SIZE,
-            MediaStore.MediaColumns.BUCKET_ID,
-            MediaStore.MediaColumns.BUCKET_DISPLAY_NAME,
-            MediaStore.MediaColumns.RELATIVE_PATH
-        )
+        val projection = buildList {
+            add(MediaStore.MediaColumns._ID)
+            add(MediaStore.MediaColumns.DISPLAY_NAME)
+            add(MediaStore.MediaColumns.MIME_TYPE)
+            add(MediaStore.MediaColumns.DATE_ADDED)
+            add(MediaStore.MediaColumns.DATE_MODIFIED)
+            add(MediaStore.MediaColumns.SIZE)
+            add(MediaStore.MediaColumns.BUCKET_ID)
+            add(MediaStore.MediaColumns.BUCKET_DISPLAY_NAME)
+            add(MediaStore.MediaColumns.RELATIVE_PATH)
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+                add(MediaStore.MediaColumns.GENERATION_MODIFIED)
+            }
+        }.toTypedArray()
         val collections = listOf(
             MediaStore.Images.Media.EXTERNAL_CONTENT_URI,
             MediaStore.Video.Media.EXTERNAL_CONTENT_URI
@@ -39,11 +55,15 @@ class MediaStoreRepository(private val context: Context) {
                 resolver.query(
                     collection,
                     projection,
-                    null,
-                    null,
+                    if (sinceGeneration != null) "${MediaStore.MediaColumns.GENERATION_MODIFIED} > ?" else null,
+                    sinceGeneration?.let { arrayOf(it.toString()) },
                     "${MediaStore.MediaColumns.DATE_ADDED} DESC"
                 )
             } catch (_: SecurityException) {
+                complete = false
+                null
+            } catch (_: IllegalArgumentException) {
+                // A vendor MediaStore may not expose generation columns consistently.
                 complete = false
                 null
             }
@@ -86,6 +106,19 @@ class MediaStoreRepository(private val context: Context) {
                 }
             }
         }
-        return MediaScanResult(results.sortedByDescending { it.dateAdded }, complete, scanStartedAt)
+        val generation = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+            runCatching { MediaStore.getGeneration(context, MediaStore.VOLUME_EXTERNAL) }.getOrDefault(0L)
+        } else 0L
+        val version = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            runCatching { MediaStore.getVersion(context, MediaStore.VOLUME_EXTERNAL) }.getOrNull()
+        } else null
+        return MediaScanResult(
+            results.sortedByDescending { it.dateAdded },
+            complete,
+            scanStartedAt,
+            generation,
+            version,
+            sinceGeneration != null
+        )
     }
 }
