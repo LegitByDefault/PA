@@ -8,12 +8,19 @@ android {
     namespace = "com.legitbydefault.mymedia"
     compileSdk = 35
 
+    // GitHub Actions run numbers provide monotonically increasing update versions.
+    // Local builds use 2 so they can update the original 0.1.0 development install.
+    val appBuildNumber = System.getenv("GITHUB_RUN_NUMBER")
+        ?.toIntOrNull()
+        ?.coerceAtLeast(2)
+        ?: 2
+
     defaultConfig {
         applicationId = "com.legitbydefault.mymedia"
         minSdk = 29
         targetSdk = 35
-        versionCode = 1
-        versionName = "0.1.0"
+        versionCode = appBuildNumber
+        versionName = "0.1.$appBuildNumber"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
 
