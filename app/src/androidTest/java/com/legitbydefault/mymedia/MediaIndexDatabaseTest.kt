@@ -16,6 +16,59 @@ import org.junit.runner.RunWith
 @RunWith(AndroidJUnit4::class)
 class MediaIndexDatabaseTest {
     @Test
+    fun incrementalSyncKeepsUnchangedRowsAndAdvancesCheckpoint() {
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        context.deleteDatabase(DATABASE_NAME)
+        val database = MediaIndexDatabase(context)
+        val first = MediaItem(
+            id = 7101L,
+            uri = Uri.parse("content://media/external/images/media/7101"),
+            name = "first.jpg",
+            mimeType = "image/jpeg",
+            dateAdded = 100L,
+            bucketId = "camera",
+            bucketName = "Camera",
+            relativePath = "DCIM/Camera/",
+            kind = MediaKind.PHOTO,
+            dateModified = 200L,
+            sizeBytes = 300L
+        )
+        val second = first.copy(
+            id = 7102L,
+            uri = Uri.parse("content://media/external/images/media/7102"),
+            name = "second.jpg"
+        )
+        try {
+            assertTrue(
+                database.sync(
+                    listOf(first, second),
+                    removeMissing = true,
+                    scanStartedAt = 10_000L,
+                    checkpoint = MediaStoreCheckpoint(40L, "store-v1")
+                )
+            )
+            assertEquals(MediaStoreCheckpoint(40L, "store-v1"), database.mediaStoreCheckpoint())
+            assertTrue(
+                database.sync(
+                    listOf(first.copy(name = "first-renamed.jpg", dateModified = 201L)),
+                    removeMissing = false,
+                    scanStartedAt = 11_000L,
+                    checkpoint = MediaStoreCheckpoint(55L, "store-v1")
+                )
+            )
+            assertEquals(2, database.allMedia().size)
+            assertEquals(
+                setOf("first-renamed.jpg", "second.jpg"),
+                database.allMedia().map { it.name }.toSet()
+            )
+            assertEquals(MediaStoreCheckpoint(55L, "store-v1"), database.mediaStoreCheckpoint())
+        } finally {
+            database.close()
+            context.deleteDatabase(DATABASE_NAME)
+        }
+    }
+
+    @Test
     fun storesRanksAndInvalidatesEmbeddingsWhenMediaChanges() {
         val context = InstrumentationRegistry.getInstrumentation().targetContext
         context.deleteDatabase(DATABASE_NAME)
