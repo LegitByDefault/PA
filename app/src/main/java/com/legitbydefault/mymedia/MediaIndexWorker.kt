@@ -27,13 +27,25 @@ class MediaIndexWorker(
         if (!hasAccess) return Result.success()
 
         return try {
-            val scan = withContext(Dispatchers.IO) {
-                MediaStoreRepository(applicationContext).scanMedia()
-            }
             withContext(Dispatchers.IO) {
+                val repository = MediaStoreRepository(applicationContext)
+                val fullAccess = hasFullMediaAccess(applicationContext)
                 val database = MediaIndexDatabase(applicationContext)
                 try {
-                    database.sync(scan.items, removeMissing = scan.complete && hasFullMediaAccess(applicationContext), scanStartedAt = scan.scanStartedAt)
+                    val checkpoint = if (fullAccess) database.mediaStoreCheckpoint() else null
+                    val scan = if (checkpoint != null && Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+                        repository.scanMediaSince(checkpoint.generation, checkpoint.volumeVersion)
+                    } else {
+                        repository.scanMedia()
+                    }
+                    database.sync(
+                        scan.items,
+                        removeMissing = scan.complete && fullAccess && !scan.incremental,
+                        scanStartedAt = scan.scanStartedAt,
+                        checkpoint = if (scan.complete && fullAccess && scan.generation > 0L) {
+                            MediaStoreCheckpoint(scan.generation, scan.volumeVersion)
+                        } else null
+                    )
                 } finally {
                     database.close()
                 }
