@@ -1106,7 +1106,7 @@ private fun MyMediaApp() {
                             Text("Developer", color = Color.LightGray, style = MaterialTheme.typography.labelMedium)
                             Text("Ragnarok", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
                             Text("Private media gallery. Your library and visual search are designed to stay on this device.")
-                            Text("Version 0.1.0", color = Color.Gray, style = MaterialTheme.typography.labelSmall)
+                            Text("Version ${BuildConfig.VERSION_NAME}", color = Color.Gray, style = MaterialTheme.typography.labelSmall)
                         }
                     },
                     confirmButton = {
