@@ -250,8 +250,23 @@ private fun MyMediaApp() {
         mediaRefreshToken += 1
         val requestToken = mediaRefreshToken
         scope.launch {
-            isLoadingMedia = true
             mediaLoadError = null
+            // Restore the last indexed library immediately on app open. The
+            // incremental MediaStore query then updates it without blocking the gallery.
+            val cachedItems = if (!forceFullScan && hasFullMediaAccess(context)) {
+                withContext(Dispatchers.IO) {
+                    val database = MediaIndexDatabase(context)
+                    try {
+                        database.allMedia()
+                    } finally {
+                        database.close()
+                    }
+                }
+            } else emptyList()
+            if (requestToken == mediaRefreshToken && cachedItems.isNotEmpty()) {
+                media = cachedItems
+            }
+            isLoadingMedia = media.isEmpty()
             val scanResult = withContext(Dispatchers.IO) {
                 if (!hasMediaPermission(context)) {
                     Triple(
