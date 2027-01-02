@@ -4,21 +4,19 @@
     android:height="108dp"
     android:viewportWidth="108"
     android:viewportHeight="108">
-    <!-- Two overlapping photo frames form a bold M. -->
+    <!-- Paired M letterforms: the requested My Media monogram. -->
     <path
         android:fillColor="#00000000"
-        android:pathData="M18,76 L18,32 L39,55 L54,38 L69,55 L90,32 L90,76"
+        android:pathData="M13,78 L13,30 L29,51 L45,30 L45,78"
         android:strokeColor="#FFFFFFFF"
         android:strokeWidth="7"
         android:strokeLineCap="round"
         android:strokeLineJoin="round" />
     <path
         android:fillColor="#00000000"
-        android:pathData="M27,25 L81,25"
-        android:strokeColor="#FFFFFFFF"
-        android:strokeWidth="5"
-        android:strokeLineCap="round" />
-    <path
-        android:fillColor="#FFFF4B4B"
-        android:pathData="M76,78 L91,78 L91,91 L76,91 Z" />
+        android:pathData="M63,78 L63,30 L79,51 L95,30 L95,78"
+        android:strokeColor="#FFFF5B5B"
+        android:strokeWidth="7"
+        android:strokeLineCap="round"
+        android:strokeLineJoin="round" />
 </vector>
