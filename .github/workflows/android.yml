@@ -43,6 +43,10 @@ jobs:
     timeout-minutes: 35
     steps:
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Set monotonic Android version code
+        run: echo "MYMEDIA_VERSION_CODE=$(git rev-list --count HEAD)" >> "$GITHUB_ENV"
       - name: Find latest successful offline model bundle
         id: model-bundle
         env:
@@ -122,6 +126,10 @@ jobs:
     timeout-minutes: 45
     steps:
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Set monotonic Android version code
+        run: echo "MYMEDIA_VERSION_CODE=$(git rev-list --count HEAD)" >> "$GITHUB_ENV"
 
       - name: Enable hardware acceleration for Android emulator
         run: |
@@ -195,6 +203,10 @@ jobs:
     runs-on: windows-latest
     steps:
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Set monotonic Android version code
+        run: echo "MYMEDIA_VERSION_CODE=$(git rev-list --count HEAD)" >> "$GITHUB_ENV"
       - name: Set up .NET
         uses: actions/setup-dotnet@v4
         with:
