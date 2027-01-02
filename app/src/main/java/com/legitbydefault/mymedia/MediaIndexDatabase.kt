@@ -16,6 +16,8 @@ data class MediaIndexStats(
 
 data class MediaIndexHit(val item: MediaItem, val score: Float)
 
+data class MediaStoreCheckpoint(val generation: Long, val volumeVersion: String?)
+
 class MediaIndexDatabase(context: Context) :
     SQLiteOpenHelper(context.applicationContext, "my_media_index.db", null, 3) {
 
@@ -65,7 +67,12 @@ class MediaIndexDatabase(context: Context) :
         }
     }
 
-    fun sync(items: List<MediaItem>, removeMissing: Boolean, scanStartedAt: Long): Boolean {
+    fun sync(
+        items: List<MediaItem>,
+        removeMissing: Boolean,
+        scanStartedAt: Long,
+        checkpoint: MediaStoreCheckpoint? = null
+    ): Boolean {
         val db = writableDatabase
         val generation = scanStartedAt
         db.beginTransaction()
@@ -143,11 +150,33 @@ class MediaIndexDatabase(context: Context) :
                 put("value", scanStartedAt.toString())
             }
             db.insertWithOnConflict("index_meta", null, scanMeta, SQLiteDatabase.CONFLICT_REPLACE)
+            if (checkpoint != null) {
+                val generationMeta = ContentValues().apply {
+                    put("key", "media_store_generation")
+                    put("value", checkpoint.generation.toString())
+                }
+                db.insertWithOnConflict("index_meta", null, generationMeta, SQLiteDatabase.CONFLICT_REPLACE)
+                val versionMeta = ContentValues().apply {
+                    put("key", "media_store_version")
+                    put("value", checkpoint.volumeVersion.orEmpty())
+                }
+                db.insertWithOnConflict("index_meta", null, versionMeta, SQLiteDatabase.CONFLICT_REPLACE)
+            }
             db.setTransactionSuccessful()
             return true
         } finally {
             db.endTransaction()
         }
+    }
+
+    fun mediaStoreCheckpoint(): MediaStoreCheckpoint? {
+        val db = readableDatabase
+        fun value(key: String): String? = db.query(
+            "index_meta", arrayOf("value"), "key = ?", arrayOf(key), null, null, null
+        ).use { cursor -> if (cursor.moveToFirst()) cursor.getString(0) else null }
+        val generation = value("media_store_generation")?.toLongOrNull() ?: return null
+        if (generation <= 0L) return null
+        return MediaStoreCheckpoint(generation, value("media_store_version")?.takeIf { it.isNotBlank() })
     }
 
     fun pendingEmbeddingItems(modelId: String, limit: Int = 16): List<MediaItem> {
