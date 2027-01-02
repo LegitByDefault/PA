@@ -14,6 +14,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
+          ref: my-media-offline-foundation
           fetch-depth: 0
       - name: Set monotonic Android version code
         run: echo "MYMEDIA_VERSION_CODE=$(git rev-list --count HEAD)" >> "$GITHUB_ENV"
